@@ -1,0 +1,554 @@
+import { useState, useEffect, useRef } from "react";
+import Papa from "papaparse";
+import { Search, ShoppingBag, X, Plus, Minus, Trash2, CheckCircle2, Truck, User, CreditCard, PackageCheck, RefreshCw } from "lucide-react";
+
+// Cambia aquí las reglas de envío
+const ENVIO_GRATIS = 1500;
+const COSTO_ENVIO = 99;
+
+// Pega aquí el enlace CSV de tu hoja publicada
+const URL_CSV = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRvhcbImnWRuynnHHKRjqeoZ19xOk2JpdsSNMNMjMEBu4ymKGZdbnZZZFMzztyVdpDiQQq2jotU9uC6/pub?output=csv";
+const CLAVE_CARRITO = "surtido-carrito";
+const CLAVE_CUENTA = "pochacca-cuenta";
+const CLAVE_PEDIDOS = "pochacca-pedidos";
+
+// LLENA TUS DATOS REALES (lo que quede vacío no se muestra)
+const CONTACTO = {
+  whatsapp: "", // con lada de país, ej. 521XXXXXXXXXX
+  correo: "",
+  mercadoLibre: "", // enlace a tu tienda POCHACCA2013
+};
+
+const POLITICAS = {
+  Envíos: "Enviamos a todo México. El envío es gratis en compras desde $1,500 MXN; en compras menores cuesta $99 MXN.",
+  "Cambios y devoluciones": "Si tienes un problema con tu pedido, contáctanos con tu folio y te atenderemos directamente.",
+  Privacidad: "En esta versión de demostración, tus datos no se envían a ningún servidor. Tu carrito, cuenta y folios se guardan solo en este navegador.",
+};
+
+const leer = (clave, defecto) => {
+  try { return JSON.parse(localStorage.getItem(clave)) ?? defecto; } catch { return defecto; }
+};
+const guardar = (clave, valor) => {
+  try { localStorage.setItem(clave, JSON.stringify(valor)); } catch {}
+};
+
+const mxn = (n) => new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" }).format(n);
+// Acepta "189", "$1,299" o "1299.50"
+const numero = (v) => Number(String(v ?? "").replace(/[$,\s]/g, "")) || 0;
+
+function filaAProducto(f) {
+  const precio = numero(f.precio);
+  const antes = numero(f.precio_anterior);
+  return {
+    id: numero(f.id),
+    nombre: (f.nombre || "").trim(),
+    categoria: (f.categoria || "").trim() || "Otros",
+    precio,
+    antes: antes > precio ? antes : null,
+    desc: (f.descripcion || "").trim(),
+    foto: (f.imagen || "").trim(),
+    stock: Math.max(0, Math.floor(numero(f.stock))),
+  };
+}
+
+function leerCarrito() {
+  try {
+    const guardado = JSON.parse(localStorage.getItem(CLAVE_CARRITO));
+    return guardado && typeof guardado === "object" ? guardado : {};
+  } catch { return {}; }
+}
+
+const normal = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const btn = "rounded-xl bg-amber-400 text-slate-900 font-bold px-5 py-3 transition hover:bg-amber-300 focus:outline-none focus:ring-4 focus:ring-blue-300 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed";
+
+function Foto({ p, className }) {
+  const [error, setError] = useState(false);
+  if (error || !p.foto) return <div className={`${className} flex items-center justify-center bg-blue-100 text-blue-800 text-center p-2 font-semibold`}>{p.nombre}</div>;
+  return <img src={p.foto} alt={p.nombre} loading="lazy" onError={() => setError(true)} className={`${className} object-contain bg-white`} />;
+}
+
+function Cantidad({ valor, cambiar, max }) {
+  return (
+    <div className="inline-flex items-center rounded-full border border-slate-300">
+      <button className="p-2" aria-label="Disminuir" onClick={() => cambiar(Math.max(1, valor - 1))}><Minus size={16} /></button>
+      <span className="w-8 text-center font-semibold">{valor}</span>
+      <button className="p-2" aria-label="Aumentar" onClick={() => cambiar(Math.min(max, valor + 1))}><Plus size={16} /></button>
+    </div>
+  );
+}
+
+function Modal({ cerrar, children }) {
+  return (
+    <div className="fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4" style={{ background: "rgba(15,23,42,.6)" }} onClick={cerrar}>
+      <div role="dialog" aria-modal="true" className="relative w-full max-w-2xl overflow-y-auto bg-white rounded-t-3xl sm:rounded-3xl" style={{ maxHeight: "92vh" }} onClick={(e) => e.stopPropagation()}>
+        <button className="absolute right-3 top-3 z-10 rounded-full bg-white p-2 shadow" aria-label="Cerrar" onClick={cerrar}><X size={20} /></button>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function VistaRapida({ p, agregar, cerrar }) {
+  const [n, setN] = useState(1);
+  return (
+    <Modal cerrar={cerrar}>
+      <div className="grid sm:grid-cols-2">
+        <Foto p={p} className="h-64 sm:h-full w-full" />
+        <div className="p-6 space-y-3">
+          <p className="text-sm text-blue-700 font-semibold">{p.categoria}</p>
+          <h3 className="text-2xl font-bold">{p.nombre}</h3>
+          <p className="text-slate-600">{p.desc}</p>
+          <p className="text-3xl font-bold">{mxn(p.precio)} {p.antes && <s className="text-base font-normal text-slate-400">{mxn(p.antes)}</s>}</p>
+          <div className="flex flex-wrap items-center gap-3 pt-2">
+            {p.stock > 0 && <Cantidad valor={n} cambiar={setN} max={p.stock} />}
+            <button className={btn} disabled={p.stock === 0} onClick={() => { agregar(p, n); cerrar(); }}>{p.stock ? "Agregar al carrito" : "Agotado"}</button>
+          </div>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function Checkout({ total, cerrar, confirmar }) {
+  const [datos, setDatos] = useState({ nombre: "", calle: "", ciudad: "", cp: "", telefono: "" });
+  const [pago, setPago] = useState("Tarjeta");
+  const [error, setError] = useState("");
+  const [pedido, setPedido] = useState(null);
+  const campos = [["nombre", "Nombre completo"], ["calle", "Calle, número y colonia"], ["ciudad", "Ciudad y estado"], ["cp", "Código postal"], ["telefono", "Teléfono"]];
+
+  const enviar = () => {
+    if (Object.values(datos).some((v) => !v.trim())) return setError("Completa todos los campos de envío.");
+    if (!/^\d{5}$/.test(datos.cp)) return setError("El código postal debe tener 5 dígitos.");
+    if (datos.telefono.replace(/\D/g, "").length !== 10) return setError("El teléfono debe tener 10 dígitos.");
+    const folio = "PS-" + Date.now().toString().slice(-6);
+    setPedido({ folio, total });
+    guardar(CLAVE_PEDIDOS, [...leer(CLAVE_PEDIDOS, []), { folio, total, fecha: new Date().toLocaleDateString("es-MX") }]);
+    confirmar();
+  };
+
+  return (
+    <Modal cerrar={cerrar}>
+      {pedido ? (
+        <div className="p-10 text-center space-y-3">
+          <CheckCircle2 size={64} className="mx-auto text-green-600" />
+          <h3 className="text-2xl font-bold">Pedido confirmado</h3>
+          <p>Gracias, {datos.nombre}. Tu folio es <b>{pedido.folio}</b>.</p>
+          <p className="text-slate-600">Total: {mxn(pedido.total)}. Pago: {pago}. Envío a {datos.calle}, {datos.ciudad}.</p>
+          <button className={btn} onClick={cerrar}>Seguir comprando</button>
+        </div>
+      ) : (
+        <div className="p-6 space-y-4">
+          <h3 className="text-2xl font-bold">Finalizar compra</h3>
+          <div className="grid sm:grid-cols-2 gap-3">
+            {campos.map(([k, etiqueta]) => (
+              <label key={k} className={`text-sm font-medium ${k === "calle" || k === "nombre" ? "sm:col-span-2" : ""}`}>
+                {etiqueta}
+                <input value={datos[k]} onChange={(e) => { setDatos({ ...datos, [k]: e.target.value }); setError(""); }}
+                  inputMode={k === "cp" || k === "telefono" ? "numeric" : "text"}
+                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600" />
+              </label>
+            ))}
+          </div>
+          <fieldset>
+            <legend className="text-sm font-medium mb-2">Método de pago</legend>
+            <div className="flex flex-wrap gap-2">
+              {["Tarjeta", "Transferencia SPEI", "Contra entrega"].map((m) => (
+                <label key={m} className={`cursor-pointer rounded-xl border px-4 py-2 text-sm ${pago === m ? "border-blue-700 bg-blue-50 font-semibold" : "border-slate-300"}`}>
+                  <input type="radio" name="pago" className="mr-2" checked={pago === m} onChange={() => setPago(m)} />{m}
+                </label>
+              ))}
+            </div>
+            <p className="mt-2 text-xs text-slate-500">Demostración: no se realiza ningún cobro.</p>
+          </fieldset>
+          {error && <p role="alert" className="text-red-600 text-sm">{error}</p>}
+          <button className={`${btn} w-full`} onClick={enviar}>Confirmar pedido por {mxn(total)}</button>
+        </div>
+      )}
+    </Modal>
+  );
+}
+
+const campo = "w-full rounded-xl border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600";
+
+function Cuenta({ cerrar }) {
+  const [cuenta, setCuenta] = useState(() => leer(CLAVE_CUENTA, null));
+  const [datos, setDatos] = useState({ nombre: "", correo: "" });
+  const [folio, setFolio] = useState("");
+  const [mensaje, setMensaje] = useState("");
+  const [aviso, setAviso] = useState("");
+
+  const entrar = () => {
+    if (!datos.nombre.trim() || !/^\S+@\S+\.\S+$/.test(datos.correo)) return setAviso("Escribe tu nombre y un correo válido.");
+    guardar(CLAVE_CUENTA, datos);
+    setCuenta(datos);
+    setAviso("");
+  };
+  const consultar = () => {
+    const p = leer(CLAVE_PEDIDOS, []).find((x) => x.folio === folio.trim().toUpperCase());
+    setMensaje(p ? `${p.folio}: pedido registrado el ${p.fecha} por ${mxn(p.total)}.` : "No encontramos ese folio en este navegador.");
+  };
+
+  return (
+    <Modal cerrar={cerrar}>
+      <div className="space-y-4 p-6">
+        <h3 className="text-2xl font-extrabold">Mi cuenta</h3>
+        {cuenta ? (
+          <div>
+            <p>Hola, <b>{cuenta.nombre}</b> ({cuenta.correo})</p>
+            <button className="text-sm text-blue-700 underline" onClick={() => { guardar(CLAVE_CUENTA, null); setCuenta(null); }}>Cerrar sesión</button>
+          </div>
+        ) : (
+          <div className="space-y-2">
+            <input className={campo} placeholder="Nombre" aria-label="Nombre" value={datos.nombre} onChange={(e) => setDatos({ ...datos, nombre: e.target.value })} />
+            <input className={campo} type="email" placeholder="Correo" aria-label="Correo" value={datos.correo} onChange={(e) => setDatos({ ...datos, correo: e.target.value })} />
+            {aviso && <p role="alert" className="text-sm text-red-600">{aviso}</p>}
+            <button className={`${btn} w-full`} onClick={entrar}>Iniciar sesión</button>
+            <p className="text-xs text-slate-500">Sin contraseña: tus datos se guardan solo en este dispositivo.</p>
+          </div>
+        )}
+        <div className="space-y-2 border-t pt-4">
+          <p className="font-bold">Consultar mi pedido</p>
+          <div className="flex gap-2">
+            <input className={campo} placeholder="Folio, ej. PS-123456" aria-label="Folio" value={folio} onChange={(e) => setFolio(e.target.value)} />
+            <button className={btn} onClick={consultar}>Buscar</button>
+          </div>
+          {mensaje && <p role="status" className="text-sm">{mensaje}</p>}
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+function DatosContacto() {
+  const enlaces = [
+    CONTACTO.whatsapp && ["WhatsApp", `https://wa.me/${CONTACTO.whatsapp}`],
+    CONTACTO.correo && [CONTACTO.correo, `mailto:${CONTACTO.correo}`],
+    CONTACTO.mercadoLibre && ["Tienda en Mercado Libre", CONTACTO.mercadoLibre],
+  ].filter(Boolean);
+  if (!enlaces.length) return <p>Encuéntranos en Mercado Libre como <b>POCHACCA2013</b>.</p>;
+  return (
+    <div className="flex flex-wrap justify-center gap-3">
+      {enlaces.map(([texto, url]) => <a key={url} href={url} target="_blank" rel="noreferrer" className="font-semibold underline">{texto}</a>)}
+    </div>
+  );
+}
+
+export default function App() {
+  const [busqueda, setBusqueda] = useState("");
+  const [categoria, setCategoria] = useState("Todos");
+  const [orden, setOrden] = useState("destacados");
+  const [carrito, setCarrito] = useState(leerCarrito); // { idProducto: cantidad }
+  const [productos, setProductos] = useState([]);
+  const [estado, setEstado] = useState("cargando"); // cargando | listo | error
+  const [intento, setIntento] = useState(0);
+  const [abierto, setAbierto] = useState(false);
+  const [vista, setVista] = useState(null);
+  const [pagando, setPagando] = useState(false);
+  const [toast, setToast] = useState("");
+  const catalogo = useRef(null);
+  const contacto = useRef(null);
+  const [cuentaAbierta, setCuentaAbierta] = useState(false);
+  const [politica, setPolitica] = useState(null);
+
+  useEffect(() => {
+    const control = new AbortController();
+    setEstado("cargando");
+    (async () => {
+      try {
+        const res = await fetch(URL_CSV, { cache: "no-store", signal: control.signal });
+        if (!res.ok) throw new Error(res.status);
+        const { data, meta } = Papa.parse(await res.text(), {
+          header: true, skipEmptyLines: true,
+          transformHeader: (h) => h.trim().toLowerCase(),
+        });
+        if (!["id", "nombre", "precio", "stock"].every((c) => meta.fields?.includes(c))) throw new Error("columnas");
+        setProductos(data.map(filaAProducto).filter((p) => p.id && p.nombre && p.precio > 0));
+        setEstado("listo");
+      } catch (e) {
+        if (!control.signal.aborted) setEstado("error");
+      }
+    })();
+    return () => control.abort();
+  }, [intento]);
+
+  useEffect(() => {
+    try { localStorage.setItem(CLAVE_CARRITO, JSON.stringify(carrito)); } catch {}
+  }, [carrito]);
+
+  useEffect(() => {
+    if (!toast) return;
+    const t = setTimeout(() => setToast(""), 2500);
+    return () => clearTimeout(t);
+  }, [toast]);
+
+  useEffect(() => {
+    const esc = (e) => { if (e.key === "Escape") { setVista(null); setAbierto(false); setPagando(false); setCuentaAbierta(false); setPolitica(null); } };
+    window.addEventListener("keydown", esc);
+    return () => window.removeEventListener("keydown", esc);
+  }, []);
+
+  useEffect(() => {
+    document.body.style.overflow = abierto || vista || pagando || cuentaAbierta || politica ? "hidden" : "";
+    return () => { document.body.style.overflow = ""; };
+  }, [abierto, vista, pagando, cuentaAbierta, politica]);
+
+  const agregar = (p, n = 1) => {
+    const actual = Math.min(carrito[p.id] || 0, p.stock);
+    if (actual >= p.stock) return setToast(`No hay más existencias de ${p.nombre}`);
+    setCarrito((c) => ({ ...c, [p.id]: Math.min(p.stock, actual + n) }));
+    setToast(`Agregado: ${p.nombre}`);
+  };
+  const quitar = (id) => setCarrito((c) => { const copia = { ...c }; delete copia[id]; return copia; });
+
+  const categorias = ["Todos", ...new Set(productos.map((p) => p.categoria))];
+  const visibles = productos
+    .filter((p) => (categoria === "Todos" || p.categoria === categoria) && normal(p.nombre + " " + p.desc).includes(normal(busqueda.trim())))
+    .sort((a, b) => (orden === "menor" ? a.precio - b.precio : orden === "mayor" ? b.precio - a.precio : a.id - b.id));
+
+  const items = productos.filter((p) => carrito[p.id] && p.stock > 0).map((p) => ({ ...p, cantidad: Math.min(carrito[p.id], p.stock) }));
+  const piezas = items.reduce((s, p) => s + p.cantidad, 0);
+  const subtotal = items.reduce((s, p) => s + p.precio * p.cantidad, 0);
+  const envio = subtotal === 0 || subtotal >= ENVIO_GRATIS ? 0 : COSTO_ENVIO;
+  const total = subtotal + envio;
+  const irCatalogo = () => catalogo.current?.scrollIntoView({ behavior: "smooth" });
+
+  const elegirCategoria = (c) => { setBusqueda(""); setCategoria(c); irCatalogo(); };
+  const irInicio = () => window.scrollTo({ top: 0, behavior: "smooth" });
+  const irContacto = () => contacto.current?.scrollIntoView({ behavior: "smooth" });
+  const menu = [["Inicio", irInicio], ["Productos", irCatalogo], ["Contacto", irContacto]];
+  const destacadas = categorias.slice(1).map((c) => ({ c, p: productos.find((x) => x.categoria === c && x.foto) || productos.find((x) => x.categoria === c) }));
+
+  return (
+    <div className="min-h-screen text-slate-900" style={{ background: "#F8FAFC", fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif" }}>
+      <style>{`@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');`}</style>
+
+      <div className="bg-slate-900 px-3 py-2 text-center text-xs font-medium text-white">
+        Envíos a todo México • <span className="text-amber-300">+10,000 ventas nos respaldan</span> • Compra 100% segura
+      </div>
+
+      <header className="sticky top-0 z-30 bg-blue-900 shadow-md">
+        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-3">
+          <button onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} className="text-2xl font-extrabold tracking-tight text-white">
+            Pochacca<span className="text-amber-400">Shop</span>
+          </button>
+          <div className="relative order-3 w-full sm:order-none sm:mx-6 sm:w-auto sm:flex-1">
+            <input type="search" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} aria-label="Buscar productos" placeholder="¿Qué estás buscando?"
+              className="w-full rounded-full bg-white py-3 pl-5 pr-12 text-sm focus:outline-none focus:ring-4 focus:ring-amber-400" />
+            <Search size={20} className="pointer-events-none absolute right-4 top-3 text-blue-900" />
+          </div>
+          <button onClick={() => setCuentaAbierta(true)} aria-label="Iniciar sesión o ver mi cuenta" className="ml-auto flex items-center gap-2 rounded-full p-3 text-sm font-semibold text-white hover:bg-blue-800">
+            <User size={20} /><span className="hidden lg:inline">Iniciar sesión / Mi cuenta</span>
+          </button>
+          <button onClick={() => setAbierto(true)} aria-label={`Abrir carrito, ${piezas} artículos`} className="relative rounded-full p-3 text-white hover:bg-blue-800">
+            <ShoppingBag />
+            {piezas > 0 && <span className="absolute right-0 top-0 min-w-5 rounded-full bg-amber-400 px-1.5 py-0.5 text-center text-xs font-extrabold text-slate-900 ring-2 ring-blue-900">{piezas}</span>}
+          </button>
+        </div>
+        <nav aria-label="Principal" className="border-t border-blue-800 bg-white">
+          <div className="mx-auto flex max-w-7xl justify-center gap-8 px-4">
+            {menu.map(([t, accion]) => <button key={t} onClick={accion} className="border-b-2 border-transparent py-2 text-xs font-bold uppercase tracking-wide text-slate-700 hover:border-blue-800 hover:text-blue-800">{t}</button>)}
+          </div>
+        </nav>
+      </header>
+
+      <section className="mx-auto max-w-7xl px-4 pt-4">
+        <div className="flex flex-col justify-between gap-4 rounded-2xl bg-blue-800 p-5 text-white md:flex-row md:items-center md:px-8">
+          <div>
+            <span className="inline-block rounded-full bg-amber-400 px-3 py-1 text-xs font-bold text-slate-900">MercadoLíder Gold • +10,000 ventas</span>
+            <h1 className="mt-2 text-2xl font-extrabold md:text-4xl">PochaccaShop: todo lo útil en un lugar</h1>
+            <p className="mt-1 text-sm text-blue-100">Con la trayectoria de POCHACCA2013, MercadoLíder Gold.</p>
+          </div>
+          <div className="flex flex-col gap-2 md:items-end">
+            <button onClick={irCatalogo} className={btn}>Ver productos</button>
+            <p className="flex items-center gap-2 text-xs text-blue-100"><Truck size={16} />Envío gratis desde {mxn(ENVIO_GRATIS)}</p>
+          </div>
+        </div>
+      </section>
+
+      {destacadas.length > 0 && (
+        <section className="mx-auto max-w-7xl px-4 pt-8">
+          <h2 className="mb-4 text-center text-xl font-extrabold">Compra por categoría</h2>
+          <div className="flex flex-wrap justify-center gap-3">
+            {destacadas.map(({ c, p }) => (
+              <button key={c} onClick={() => elegirCategoria(c)} className="group w-36 sm:w-52">
+                <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+                  <Foto key={p.foto} p={p} className="aspect-square w-full text-sm transition duration-500 group-hover:scale-105" />
+                </div>
+                <span className="mt-2 block text-lg font-extrabold group-hover:text-blue-800">{c}</span>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
+
+      <main ref={catalogo} className="mx-auto max-w-7xl scroll-mt-44 px-4 py-8 sm:scroll-mt-32">
+        <div className="flex gap-2 overflow-x-auto pb-3">
+          {categorias.map((c) => (
+            <button key={c} onClick={() => setCategoria(c)} aria-pressed={categoria === c}
+              className={`whitespace-nowrap rounded-full px-5 py-2 text-sm font-semibold transition ${categoria === c ? "bg-blue-800 text-white shadow" : "border border-slate-200 bg-white text-slate-700 hover:border-blue-800"}`}>{c}</button>
+          ))}
+        </div>
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <h2 className="text-lg font-extrabold">{categoria === "Todos" ? "Catálogo" : categoria}
+            {estado === "listo" && <span className="ml-2 text-sm font-medium text-slate-500">{visibles.length} productos</span>}
+          </h2>
+          <select value={orden} onChange={(e) => setOrden(e.target.value)} aria-label="Ordenar productos" className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm">
+            <option value="destacados">Destacados</option>
+            <option value="menor">Menor precio</option>
+            <option value="mayor">Mayor precio</option>
+          </select>
+        </div>
+
+        {estado === "cargando" ? (
+          <p role="status" className="animate-pulse py-16 text-center font-semibold text-blue-800">Cargando productos...</p>
+        ) : estado === "error" ? (
+          <div role="alert" className="py-16 text-center">
+            <p className="mb-4">No se pudo cargar el inventario. Revisa el enlace CSV, los encabezados y tu conexión.</p>
+            <button className={btn} onClick={() => setIntento((i) => i + 1)}>Reintentar</button>
+          </div>
+        ) : visibles.length === 0 ? (
+          <div className="py-16 text-center">
+            <p className="mb-4">No hay productos con esa búsqueda en esta categoría.</p>
+            <button className={btn} onClick={() => { setBusqueda(""); setCategoria("Todos"); }}>Ver todos los productos</button>
+          </div>
+        ) : (
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4">
+            {visibles.map((p) => (
+              <article key={p.id} className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:shadow-xl">
+                <button onClick={() => setVista(p)} aria-label={`Ver detalle de ${p.nombre}`} className="relative block overflow-hidden bg-white">
+                  <Foto p={p} className={`aspect-square w-full transition duration-500 group-hover:scale-105 ${p.stock ? "" : "grayscale opacity-60"}`} />
+                  {p.antes && <span className="absolute left-2 top-2 rounded-md bg-amber-400 px-2 py-1 text-xs font-extrabold">-{Math.round((1 - p.precio / p.antes) * 100)}%</span>}
+                  {p.stock === 0 && <span className="absolute right-2 top-2 rounded-md bg-slate-900 px-2 py-1 text-xs font-bold text-white">Agotado</span>}
+                </button>
+                <div className="flex flex-1 flex-col border-t border-slate-100 p-3">
+                  <p className="text-xs font-semibold text-blue-700">{p.categoria}</p>
+                  <span className={`mt-1 self-start rounded-full px-2 py-0.5 text-xs font-semibold ${p.stock === 0 ? "bg-slate-200 text-slate-600" : p.stock <= 5 ? "bg-amber-100 text-amber-800" : "bg-lime-100 text-lime-800"}`}>
+                    {p.stock === 0 ? "Sin stock" : p.stock <= 5 ? `Quedan ${p.stock}` : "Disponible"}
+                  </span>
+                  <button onClick={() => setVista(p)} className="text-left">
+                    <h3 className="mt-1 line-clamp-2 min-h-10 text-sm font-semibold leading-5">{p.nombre}</h3>
+                  </button>
+                  <div className="mt-2 mb-3">
+                    <s className="block h-4 text-xs text-slate-400">{p.antes ? mxn(p.antes) : ""}</s>
+                    <span className="text-xl font-extrabold sm:text-2xl">{mxn(p.precio)}</span>
+                  </div>
+                  <button onClick={() => agregar(p)} disabled={p.stock === 0} className={`${btn} mt-auto w-full text-xs sm:text-sm`} style={{ padding: "10px 6px" }}>
+                    {p.stock ? "Agregar al carrito" : "Agotado"}
+                  </button>
+                </div>
+              </article>
+            ))}
+          </div>
+        )}
+      </main>
+
+      <section className="mx-auto max-w-3xl px-4 py-12 text-center">
+        <h2 className="text-2xl font-extrabold">Sobre PochaccaShop</h2>
+        <p className="mt-3 leading-relaxed text-slate-600">PochaccaShop nace de la trayectoria de POCHACCA2013, nuestra tienda MercadoLíder Gold con más de 10,000 ventas. Esa experiencia atendiendo clientes en México es la base de nuestro compromiso: variedad de productos útiles, calidad y atención en cada pedido.</p>
+      </section>
+
+      <section className="bg-lime-100">
+        <div className="mx-auto grid max-w-7xl gap-6 px-4 py-8 text-center sm:grid-cols-2 lg:grid-cols-4">
+          {[[Truck, "Información de envíos", "Envíos rápidos y rastreables a todo el país."],
+            [CreditCard, "Información de pagos", "Múltiples métodos de pago 100% protegidos."],
+            [PackageCheck, "Información de compra", "Respaldo de +10,000 ventas concretadas."],
+            [RefreshCw, "Información de cambios", "Garantía y atención directa en cada pedido."]].map(([Icono, titulo, texto]) => (
+            <div key={titulo}>
+              <Icono size={32} className="mx-auto text-blue-800" />
+              <h3 className="mt-2 font-extrabold">{titulo}</h3>
+              <p className="text-sm text-slate-700">{texto}</p>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      <section ref={contacto} className="scroll-mt-44 px-4 py-10 text-center sm:scroll-mt-32">
+        <h2 className="mb-2 text-2xl font-extrabold">Contacto</h2>
+        <p className="mb-3 text-slate-600">¿Dudas sobre un producto o tu pedido? Con gusto te atendemos.</p>
+        <DatosContacto />
+      </section>
+
+      <footer className="bg-slate-900 text-slate-300">
+        <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 text-sm md:grid-cols-4">
+          <div>
+            <p className="text-xl font-extrabold text-white">Pochacca<span className="text-amber-400">Shop</span></p>
+            <p className="mt-2">Tienda multidepartamento respaldada por POCHACCA2013.</p>
+          </div>
+          <div>
+            <h3 className="mb-2 font-bold text-white">Enlaces</h3>
+            {menu.map(([t, accion]) => <button key={t} onClick={accion} className="block py-1 hover:text-amber-400">{t}</button>)}
+          </div>
+          <div>
+            <h3 className="mb-2 font-bold text-white">Políticas</h3>
+            {Object.keys(POLITICAS).map((t) => <button key={t} onClick={() => setPolitica(t)} className="block py-1 text-left hover:text-amber-400">{t}</button>)}
+          </div>
+          <div className="text-left">
+            <h3 className="mb-2 font-bold text-white">Medios de contacto</h3>
+            <DatosContacto />
+          </div>
+        </div>
+        <p className="border-t border-slate-700 py-4 text-center text-xs">© {new Date().getFullYear()} PochaccaShop. Todos los derechos reservados.</p>
+      </footer>
+
+      {abierto && (
+        <div className="fixed inset-0 z-40" style={{ background: "rgba(15,23,42,.6)" }} onClick={() => setAbierto(false)}>
+          <aside role="dialog" aria-label="Carrito" onClick={(e) => e.stopPropagation()} className="absolute right-0 top-0 flex h-full w-full max-w-md flex-col bg-slate-50">
+            <div className="flex items-center justify-between bg-blue-900 p-4 text-white">
+              <h2 className="text-lg font-extrabold">Tu carrito ({piezas})</h2>
+              <button aria-label="Cerrar carrito" onClick={() => setAbierto(false)}><X /></button>
+            </div>
+            {items.length > 0 && (
+              <div className="border-b bg-white p-4">
+                <p className="mb-2 flex items-center gap-2 text-sm font-semibold"><Truck size={18} className="text-blue-800" />{envio ? `Te faltan ${mxn(ENVIO_GRATIS - subtotal)} para envío gratis` : "¡Ya tienes envío gratis!"}</p>
+                <div className="h-3 overflow-hidden rounded-full bg-slate-200"><div className={`h-3 rounded-full transition-all duration-500 ${envio ? "bg-amber-400" : "bg-green-500"}`} style={{ width: `${Math.min(100, (subtotal / ENVIO_GRATIS) * 100)}%` }} /></div>
+              </div>
+            )}
+            <div className="flex-1 space-y-3 overflow-y-auto p-4">
+              {items.length === 0 && (
+                <div className="py-10 text-center">
+                  <p className="mb-4 text-slate-500">Tu carrito está vacío.</p>
+                  <button className={btn} onClick={() => { setAbierto(false); irCatalogo(); }}>Ver catálogo</button>
+                </div>
+              )}
+              {items.map((p) => (
+                <div key={p.id} className="flex gap-3 rounded-2xl border border-slate-200 bg-white p-3">
+                  <Foto p={p} className="h-20 w-20 flex-shrink-0 overflow-hidden rounded-lg text-xs" />
+                  <div className="flex-1">
+                    <p className="line-clamp-2 text-sm font-semibold">{p.nombre}</p>
+                    <p className="mb-2 font-extrabold">{mxn(p.precio * p.cantidad)}</p>
+                    <Cantidad valor={p.cantidad} max={p.stock} cambiar={(n) => setCarrito({ ...carrito, [p.id]: n })} />
+                  </div>
+                  <button aria-label={`Eliminar ${p.nombre}`} onClick={() => quitar(p.id)} className="self-start p-1 text-slate-400 hover:text-red-600"><Trash2 size={18} /></button>
+                </div>
+              ))}
+            </div>
+            {items.length > 0 && (
+              <div className="space-y-2 border-t bg-white p-4 text-sm">
+                <div className="flex justify-between"><span>Subtotal</span><span>{mxn(subtotal)}</span></div>
+                <div className="flex justify-between"><span>Envío</span><span>{envio ? mxn(envio) : "Gratis"}</span></div>
+                <div className="flex justify-between text-xl font-extrabold"><span>Total</span><span>{mxn(total)}</span></div>
+                <button className={`${btn} w-full`} onClick={() => { setAbierto(false); setPagando(true); }}>Proceder al pago</button>
+              </div>
+            )}
+          </aside>
+        </div>
+      )}
+
+      {cuentaAbierta && <Cuenta cerrar={() => setCuentaAbierta(false)} />}
+      {politica && (
+        <Modal cerrar={() => setPolitica(null)}>
+          <div className="p-8">
+            <h3 className="mb-3 text-xl font-extrabold">{politica}</h3>
+            <p className="text-slate-600">{POLITICAS[politica]}</p>
+          </div>
+        </Modal>
+      )}
+      {vista && <VistaRapida key={vista.id} p={vista} agregar={agregar} cerrar={() => setVista(null)} />}
+      {pagando && <Checkout total={total} cerrar={() => setPagando(false)} confirmar={() => setCarrito({})} />}
+
+      <div aria-live="polite" className="pointer-events-none fixed bottom-4 left-4 right-4 z-50 flex justify-center">
+        {toast && <div className="flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm text-white shadow-lg"><CheckCircle2 size={18} className="text-amber-400" />{toast}</div>}
+      </div>
+    </div>
+  );
+}
