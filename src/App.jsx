@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from "react";
 import Papa from "papaparse";
-import { Search, ShoppingBag, X, Plus, Minus, Trash2, CheckCircle2, Truck, User, CreditCard, PackageCheck, RefreshCw, BadgePercent } from "lucide-react";
+import { Search, ShoppingBag, X, Plus, Minus, Trash2, CheckCircle2, Truck, User, CreditCard, PackageCheck, RefreshCw, BadgePercent, ChevronLeft, ChevronRight } from "lucide-react";
 import PromocionesSection, { pasaPromo, nombrePromo } from "./PromocionesSection";
 
 // Cambia aquí las reglas de envío
@@ -37,9 +37,20 @@ const mxn = (n) => new Intl.NumberFormat("es-MX", { style: "currency", currency:
 // Acepta "189", "$1,299" o "1299.50"
 const numero = (v) => Number(String(v ?? "").replace(/[$,\s]/g, "")) || 0;
 
+// Junta imagen, imagen_2, imagen_3… (en orden), sin vacíos ni repetidas
+function leerImagenes(f) {
+  const urls = Object.keys(f)
+    .filter((k) => /^imagen(_\d+)?$/.test(k))
+    .sort((a, b) => (parseInt(a.split("_")[1], 10) || 1) - (parseInt(b.split("_")[1], 10) || 1))
+    .map((k) => String(f[k] ?? "").trim())
+    .filter(Boolean);
+  return [...new Set(urls)];
+}
+
 function filaAProducto(f) {
   const precio = numero(f.precio);
   const antes = numero(f.precio_anterior);
+  const imagenes = leerImagenes(f);
   return {
     id: numero(f.id),
     nombre: (f.nombre || "").trim(),
@@ -47,7 +58,9 @@ function filaAProducto(f) {
     precio,
     antes: antes > precio ? antes : null,
     desc: (f.descripcion || "").trim(),
-    foto: (f.imagen || "").trim(),
+    imagenes,
+    imagen: imagenes[0] || "",
+    foto: imagenes[0] || "",
     stock: Math.max(0, Math.floor(numero(f.stock))),
     promos: String(f.promo ?? "").split(/[,;|]/).map((x) => x.trim()).filter(Boolean),
   };
@@ -67,6 +80,105 @@ function Foto({ p, className }) {
   const [error, setError] = useState(false);
   if (error || !p.foto) return <div className={`${className} flex items-center justify-center bg-blue-100 text-blue-800 text-center p-2 font-semibold`}>{p.nombre}</div>;
   return <img src={p.foto} alt={p.nombre} loading="lazy" onError={() => setError(true)} className={`${className} object-contain bg-white`} />;
+}
+
+function ImagenTarjeta({ p, abrir }) {
+  const [rotas, setRotas] = useState({});
+  const [i, setI] = useState(0);
+  const validas = (p.imagenes || []).filter((u) => !rotas[u]);
+  const multi = validas.length > 1;
+  const activa = Math.min(i, Math.max(0, validas.length - 1));
+
+  return (
+    <button
+      onClick={abrir}
+      onPointerEnter={(e) => { if (e.pointerType === "mouse" && multi) setI(1); }}
+      onPointerLeave={() => setI(0)}
+      aria-label={`Ver detalle de ${p.nombre}`}
+      className="relative block overflow-hidden bg-white"
+    >
+      <div className={`relative aspect-square w-full transition duration-500 group-hover:scale-105 ${p.stock ? "" : "grayscale opacity-60"}`}>
+        {validas.length === 0 ? (
+          <div className="absolute inset-0 flex items-center justify-center bg-blue-100 p-2 text-center text-sm font-semibold text-blue-800">{p.nombre}</div>
+        ) : (
+          validas.slice(0, 2).map((u, k) => (
+            <img
+              key={u}
+              src={u}
+              alt={k === 0 ? p.nombre : ""}
+              loading="lazy"
+              onError={() => setRotas((r) => ({ ...r, [u]: true }))}
+              className={`absolute inset-0 h-full w-full bg-white object-contain transition-opacity duration-300 ${k === activa ? "opacity-100" : "opacity-0"}`}
+            />
+          ))
+        )}
+      </div>
+      {p.antes && <span className="absolute left-2 top-2 rounded-md bg-amber-400 px-2 py-1 text-xs font-extrabold">-{Math.round((1 - p.precio / p.antes) * 100)}%</span>}
+      {p.stock === 0 && <span className="absolute right-2 top-2 rounded-md bg-slate-900 px-2 py-1 text-xs font-bold text-white">Agotado</span>}
+      {multi && (
+        <span className="pointer-events-none absolute bottom-2 left-1/2 flex -translate-x-1/2 gap-1 rounded-full bg-slate-900/60 px-2 py-1">
+          {validas.slice(0, 5).map((_, k) => <i key={k} className={`h-1.5 w-1.5 rounded-full ${k === activa ? "bg-amber-400" : "bg-white/70"}`} />)}
+        </span>
+      )}
+    </button>
+  );
+}
+
+function Galeria({ p }) {
+  const [rotas, setRotas] = useState({});
+  const [i, setI] = useState(0);
+  const validas = (p.imagenes || []).filter((u) => !rotas[u]);
+  const n = validas.length;
+  const activa = Math.min(i, Math.max(0, n - 1));
+  const ir = (d) => setI((activa + d + n) % n);
+
+  useEffect(() => {
+    if (n < 2) return;
+    const tecla = (e) => { if (e.key === "ArrowLeft") ir(-1); if (e.key === "ArrowRight") ir(1); };
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  });
+
+  return (
+    <div className="flex flex-col bg-white">
+      <div className="relative h-64 w-full overflow-hidden sm:h-80">
+        {n === 0 ? (
+          <div className="absolute inset-0 flex items-center justify-center bg-blue-100 p-2 text-center font-semibold text-blue-800">{p.nombre}</div>
+        ) : (
+          validas.map((u, k) => (
+            <img
+              key={u}
+              src={u}
+              alt={k === activa ? p.nombre : ""}
+              onError={() => setRotas((r) => ({ ...r, [u]: true }))}
+              className={`absolute inset-0 h-full w-full bg-white object-contain transition-opacity duration-500 ${k === activa ? "opacity-100" : "pointer-events-none opacity-0"}`}
+            />
+          ))
+        )}
+        {n > 1 && (
+          <>
+            <button aria-label="Foto anterior" onClick={() => ir(-1)} className="absolute left-2 top-1/2 -translate-y-1/2 rounded-full bg-white/90 p-2 shadow transition hover:bg-amber-400"><ChevronLeft size={20} /></button>
+            <button aria-label="Foto siguiente" onClick={() => ir(1)} className="absolute right-2 top-1/2 -translate-y-1/2 rounded-full bg-white/90 p-2 shadow transition hover:bg-amber-400"><ChevronRight size={20} /></button>
+            <span className="absolute bottom-2 right-2 rounded-full bg-slate-900/70 px-2 py-0.5 text-xs font-semibold text-white">{activa + 1}/{n}</span>
+          </>
+        )}
+      </div>
+      {n > 1 && (
+        <div className="flex gap-2 overflow-x-auto border-t border-slate-100 p-2">
+          {validas.map((u, k) => (
+            <button
+              key={u}
+              aria-label={`Ver foto ${k + 1}`}
+              onClick={() => setI(k)}
+              className={`h-14 w-14 flex-shrink-0 overflow-hidden rounded-lg border-2 bg-white transition ${k === activa ? "border-slate-900" : "border-transparent opacity-60 hover:opacity-100"}`}
+            >
+              <img src={u} alt="" className="h-full w-full object-contain" />
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function Cantidad({ valor, cambiar, max }) {
@@ -95,10 +207,13 @@ function VistaRapida({ p, agregar, cerrar }) {
   return (
     <Modal cerrar={cerrar}>
       <div className="grid sm:grid-cols-2">
-        <Foto p={p} className="h-64 sm:h-full w-full" />
-        <div className="p-6 space-y-3">
-          <p className="text-sm text-blue-700 font-semibold">{p.categoria}</p>
+        <Galeria p={p} />
+        <div className="space-y-3 p-6">
+          <p className="text-sm font-semibold text-blue-700">{p.categoria}</p>
           <h3 className="text-2xl font-bold">{p.nombre}</h3>
+          <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${p.stock === 0 ? "bg-slate-200 text-slate-600" : p.stock <= 5 ? "bg-amber-100 text-amber-800" : "bg-lime-100 text-lime-800"}`}>
+            {p.stock === 0 ? "Sin stock" : p.stock <= 5 ? `Quedan ${p.stock}` : `Disponible (${p.stock})`}
+          </span>
           <p className="text-slate-600">{p.desc}</p>
           <p className="text-3xl font-bold">{mxn(p.precio)} {p.antes && <s className="text-base font-normal text-slate-400">{mxn(p.antes)}</s>}</p>
           <div className="flex flex-wrap items-center gap-3 pt-2">
@@ -432,11 +547,7 @@ export default function App() {
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4">
             {visibles.map((p) => (
               <article key={p.id} className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:shadow-xl">
-                <button onClick={() => setVista(p)} aria-label={`Ver detalle de ${p.nombre}`} className="relative block overflow-hidden bg-white">
-                  <Foto p={p} className={`aspect-square w-full transition duration-500 group-hover:scale-105 ${p.stock ? "" : "grayscale opacity-60"}`} />
-                  {p.antes && <span className="absolute left-2 top-2 rounded-md bg-amber-400 px-2 py-1 text-xs font-extrabold">-{Math.round((1 - p.precio / p.antes) * 100)}%</span>}
-                  {p.stock === 0 && <span className="absolute right-2 top-2 rounded-md bg-slate-900 px-2 py-1 text-xs font-bold text-white">Agotado</span>}
-                </button>
+                <ImagenTarjeta p={p} abrir={() => setVista(p)} />
                 <div className="flex flex-1 flex-col border-t border-slate-100 p-3">
                   <p className="text-xs font-semibold text-blue-700">{p.categoria}</p>
                   <span className={`mt-1 self-start rounded-full px-2 py-0.5 text-xs font-semibold ${p.stock === 0 ? "bg-slate-200 text-slate-600" : p.stock <= 5 ? "bg-amber-100 text-amber-800" : "bg-lime-100 text-lime-800"}`}>
