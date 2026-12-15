@@ -76,13 +76,25 @@ function leerCarrito() {
 const normal = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const btn = "rounded-xl bg-amber-400 text-slate-900 font-bold px-5 py-3 transition hover:bg-amber-300 focus:outline-none focus:ring-4 focus:ring-blue-300 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed";
 
+// Unidades de un producto que ya están en el carrito (nunca negativas ni mayores al stock)
+const cantidadEnCarrito = (carrito, p) => Math.min(p.stock, Math.max(0, Math.floor(Number(carrito[p.id]) || 0)));
+
+// Stock disponible = stock total - lo que ya está en el carrito. Devuelve etiqueta y estado del botón.
+function infoStock(p, enCarrito) {
+  const disp = Math.max(0, p.stock - enCarrito);
+  if (disp === 0) return { disp, agotado: true, texto: "Agotado", clase: "bg-slate-200 text-slate-600" };
+  if (disp > 5) return { disp, agotado: false, texto: "Disponible", clase: "bg-lime-100 text-lime-800" };
+  const texto = disp === 1 ? "Última pieza" : enCarrito === 0 ? `Últimas ${disp} piezas` : `Quedan ${disp}`;
+  return { disp, agotado: false, texto, clase: "bg-amber-100 text-amber-800" };
+}
+
 function Foto({ p, className }) {
   const [error, setError] = useState(false);
   if (error || !p.foto) return <div className={`${className} flex items-center justify-center bg-blue-100 text-blue-800 text-center p-2 font-semibold`}>{p.nombre}</div>;
   return <img src={p.foto} alt={p.nombre} loading="lazy" onError={() => setError(true)} className={`${className} object-contain bg-white`} />;
 }
 
-function ImagenTarjeta({ p, abrir }) {
+function ImagenTarjeta({ p, abrir, agotado }) {
   const [rotas, setRotas] = useState({});
   const [i, setI] = useState(0);
   const validas = (p.imagenes || []).filter((u) => !rotas[u]);
@@ -97,7 +109,7 @@ function ImagenTarjeta({ p, abrir }) {
       aria-label={`Ver detalle de ${p.nombre}`}
       className="relative block overflow-hidden bg-white"
     >
-      <div className={`relative aspect-square w-full transition duration-500 group-hover:scale-105 ${p.stock ? "" : "grayscale opacity-60"}`}>
+      <div className={`relative aspect-square w-full transition duration-500 group-hover:scale-105 ${agotado ? "grayscale opacity-60" : ""}`}>
         {validas.length === 0 ? (
           <div className="absolute inset-0 flex items-center justify-center bg-blue-100 p-2 text-center text-sm font-semibold text-blue-800">{p.nombre}</div>
         ) : (
@@ -114,7 +126,7 @@ function ImagenTarjeta({ p, abrir }) {
         )}
       </div>
       {p.antes && <span className="absolute left-2 top-2 rounded-md bg-amber-400 px-2 py-1 text-xs font-extrabold">-{Math.round((1 - p.precio / p.antes) * 100)}%</span>}
-      {p.stock === 0 && <span className="absolute right-2 top-2 rounded-md bg-slate-900 px-2 py-1 text-xs font-bold text-white">Agotado</span>}
+      {agotado && <span className="absolute right-2 top-2 rounded-md bg-slate-900 px-2 py-1 text-xs font-bold text-white">Agotado</span>}
       {multi && (
         <span className="pointer-events-none absolute bottom-2 left-1/2 flex -translate-x-1/2 gap-1 rounded-full bg-slate-900/60 px-2 py-1">
           {validas.slice(0, 5).map((_, k) => <i key={k} className={`h-1.5 w-1.5 rounded-full ${k === activa ? "bg-amber-400" : "bg-white/70"}`} />)}
@@ -184,9 +196,9 @@ function Galeria({ p }) {
 function Cantidad({ valor, cambiar, max }) {
   return (
     <div className="inline-flex items-center rounded-full border border-slate-300">
-      <button className="p-2" aria-label="Disminuir" onClick={() => cambiar(Math.max(1, valor - 1))}><Minus size={16} /></button>
+      <button className="p-2 disabled:cursor-not-allowed disabled:opacity-30" aria-label="Disminuir" disabled={valor <= 1} onClick={() => cambiar(Math.max(1, valor - 1))}><Minus size={16} /></button>
       <span className="w-8 text-center font-semibold">{valor}</span>
-      <button className="p-2" aria-label="Aumentar" onClick={() => cambiar(Math.min(max, valor + 1))}><Plus size={16} /></button>
+      <button className="p-2 disabled:cursor-not-allowed disabled:opacity-30" aria-label="Aumentar" disabled={valor >= max} onClick={() => cambiar(Math.min(max, valor + 1))}><Plus size={16} /></button>
     </div>
   );
 }
@@ -202,8 +214,10 @@ function Modal({ cerrar, children }) {
   );
 }
 
-function VistaRapida({ p, agregar, cerrar }) {
+function VistaRapida({ p, enCarrito, agregar, cerrar }) {
   const [n, setN] = useState(1);
+  const info = infoStock(p, enCarrito);
+  const cant = Math.min(Math.max(1, n), Math.max(1, info.disp));
   return (
     <Modal cerrar={cerrar}>
       <div className="grid sm:grid-cols-2">
@@ -211,14 +225,14 @@ function VistaRapida({ p, agregar, cerrar }) {
         <div className="space-y-3 p-6">
           <p className="text-sm font-semibold text-blue-700">{p.categoria}</p>
           <h3 className="text-2xl font-bold">{p.nombre}</h3>
-          <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${p.stock === 0 ? "bg-slate-200 text-slate-600" : p.stock <= 5 ? "bg-amber-100 text-amber-800" : "bg-lime-100 text-lime-800"}`}>
-            {p.stock === 0 ? "Sin stock" : p.stock <= 5 ? `Quedan ${p.stock}` : `Disponible (${p.stock})`}
+          <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${info.clase}`}>
+            {info.disp > 5 ? `Disponible (${info.disp})` : info.texto}
           </span>
           <p className="text-slate-600">{p.desc}</p>
           <p className="text-3xl font-bold">{mxn(p.precio)} {p.antes && <s className="text-base font-normal text-slate-400">{mxn(p.antes)}</s>}</p>
           <div className="flex flex-wrap items-center gap-3 pt-2">
-            {p.stock > 0 && <Cantidad valor={n} cambiar={setN} max={p.stock} />}
-            <button className={btn} disabled={p.stock === 0} onClick={() => { agregar(p, n); cerrar(); }}>{p.stock ? "Agregar al carrito" : "Agotado"}</button>
+            {!info.agotado && <Cantidad valor={cant} cambiar={setN} max={info.disp} />}
+            <button className={btn} disabled={info.agotado} onClick={() => { agregar(p, cant); cerrar(); }}>{info.agotado ? "Agotado" : "Agregar al carrito"}</button>
           </div>
         </div>
       </div>
@@ -411,10 +425,14 @@ export default function App() {
   }, [abierto, vista, pagando, cuentaAbierta, politica]);
 
   const agregar = (p, n = 1) => {
-    const actual = Math.min(carrito[p.id] || 0, p.stock);
-    if (actual >= p.stock) return setToast(`No hay más existencias de ${p.nombre}`);
-    setCarrito((c) => ({ ...c, [p.id]: Math.min(p.stock, actual + n) }));
-    setToast(`Agregado: ${p.nombre}`);
+    const disp = p.stock - cantidadEnCarrito(carrito, p);
+    if (disp <= 0) return setToast(`No hay más existencias de ${p.nombre}`);
+    const cantidad = Math.max(1, Math.min(Math.floor(n) || 1, disp));
+    setCarrito((c) => {
+      const actual = cantidadEnCarrito(c, p);
+      return { ...c, [p.id]: Math.min(p.stock, actual + cantidad) };
+    });
+    setToast(cantidad < n ? `Solo quedaban ${cantidad}: se agregaron ${cantidad} de ${p.nombre}` : `Agregado: ${p.nombre}`);
   };
   const quitar = (id) => setCarrito((c) => { const copia = { ...c }; delete copia[id]; return copia; });
 
@@ -423,7 +441,7 @@ export default function App() {
     .filter((p) => (categoria === "Todos" || p.categoria === categoria) && (!promo || pasaPromo(promo, p)) && normal(p.nombre + " " + p.desc).includes(normal(busqueda.trim())))
     .sort((a, b) => (orden === "menor" ? a.precio - b.precio : orden === "mayor" ? b.precio - a.precio : a.id - b.id));
 
-  const items = productos.filter((p) => carrito[p.id] && p.stock > 0).map((p) => ({ ...p, cantidad: Math.min(carrito[p.id], p.stock) }));
+  const items = productos.filter((p) => cantidadEnCarrito(carrito, p) > 0).map((p) => ({ ...p, cantidad: cantidadEnCarrito(carrito, p) }));
   const piezas = items.reduce((s, p) => s + p.cantidad, 0);
   const subtotal = items.reduce((s, p) => s + p.precio * p.cantidad, 0);
   const envio = subtotal === 0 || subtotal >= ENVIO_GRATIS ? 0 : COSTO_ENVIO;
@@ -545,13 +563,15 @@ export default function App() {
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4">
-            {visibles.map((p) => (
+            {visibles.map((p) => {
+              const info = infoStock(p, cantidadEnCarrito(carrito, p));
+              return (
               <article key={p.id} className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:shadow-xl">
-                <ImagenTarjeta p={p} abrir={() => setVista(p)} />
+                <ImagenTarjeta p={p} abrir={() => setVista(p)} agotado={info.agotado} />
                 <div className="flex flex-1 flex-col border-t border-slate-100 p-3">
                   <p className="text-xs font-semibold text-blue-700">{p.categoria}</p>
-                  <span className={`mt-1 self-start rounded-full px-2 py-0.5 text-xs font-semibold ${p.stock === 0 ? "bg-slate-200 text-slate-600" : p.stock <= 5 ? "bg-amber-100 text-amber-800" : "bg-lime-100 text-lime-800"}`}>
-                    {p.stock === 0 ? "Sin stock" : p.stock <= 5 ? `Quedan ${p.stock}` : "Disponible"}
+                  <span className={`mt-1 self-start rounded-full px-2 py-0.5 text-xs font-semibold ${info.clase}`}>
+                    {info.texto}
                   </span>
                   <button onClick={() => setVista(p)} className="text-left">
                     <h3 className="mt-1 line-clamp-2 min-h-10 text-sm font-semibold leading-5">{p.nombre}</h3>
@@ -561,12 +581,13 @@ export default function App() {
                     <span className="text-xl font-extrabold sm:text-2xl">{mxn(p.precio)}</span>
                     {p.antes && <p className="text-xs font-semibold text-green-700">Ahorras {mxn(p.antes - p.precio)}</p>}
                   </div>
-                  <button onClick={() => agregar(p)} disabled={p.stock === 0} className={`${btn} mt-auto w-full text-xs sm:text-sm`} style={{ padding: "10px 6px" }}>
-                    {p.stock ? "Agregar al carrito" : "Agotado"}
+                  <button onClick={() => agregar(p)} disabled={info.agotado} className={`${btn} mt-auto w-full text-xs sm:text-sm`} style={{ padding: "10px 6px" }}>
+                    {info.agotado ? "Agotado" : "Agregar al carrito"}
                   </button>
                 </div>
               </article>
-            ))}
+              );
+            })}
           </div>
         )}
       </main>
@@ -645,7 +666,7 @@ export default function App() {
                   <div className="flex-1">
                     <p className="line-clamp-2 text-sm font-semibold">{p.nombre}</p>
                     <p className="mb-2 font-extrabold">{mxn(p.precio * p.cantidad)}</p>
-                    <Cantidad valor={p.cantidad} max={p.stock} cambiar={(n) => setCarrito({ ...carrito, [p.id]: n })} />
+                    <Cantidad valor={p.cantidad} max={p.stock} cambiar={(n) => setCarrito((c) => ({ ...c, [p.id]: Math.max(1, Math.min(p.stock, n)) }))} />
                   </div>
                   <button aria-label={`Eliminar ${p.nombre}`} onClick={() => quitar(p.id)} className="self-start p-1 text-slate-400 hover:text-red-600"><Trash2 size={18} /></button>
                 </div>
@@ -672,7 +693,7 @@ export default function App() {
           </div>
         </Modal>
       )}
-      {vista && <VistaRapida key={vista.id} p={vista} agregar={agregar} cerrar={() => setVista(null)} />}
+      {vista && <VistaRapida key={vista.id} p={vista} enCarrito={cantidadEnCarrito(carrito, vista)} agregar={agregar} cerrar={() => setVista(null)} />}
       {pagando && <Checkout total={total} cerrar={() => setPagando(false)} confirmar={() => setCarrito({})} />}
 
       <div aria-live="polite" className="pointer-events-none fixed bottom-4 left-4 right-4 z-50 flex justify-center">
