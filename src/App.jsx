@@ -1,6 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import Papa from "papaparse";
-import { Search, ShoppingBag, X, Plus, Minus, Trash2, CheckCircle2, Truck, User, CreditCard, PackageCheck, RefreshCw } from "lucide-react";
+import { Search, ShoppingBag, X, Plus, Minus, Trash2, CheckCircle2, Truck, User, CreditCard, PackageCheck, RefreshCw, BadgePercent } from "lucide-react";
+import PromocionesSection, { pasaPromo, nombrePromo } from "./PromocionesSection";
 
 // Cambia aquí las reglas de envío
 const ENVIO_GRATIS = 1500;
@@ -48,6 +49,7 @@ function filaAProducto(f) {
     desc: (f.descripcion || "").trim(),
     foto: (f.imagen || "").trim(),
     stock: Math.max(0, Math.floor(numero(f.stock))),
+    promos: String(f.promo ?? "").split(/[,;|]/).map((x) => x.trim()).filter(Boolean),
   };
 }
 
@@ -249,6 +251,7 @@ export default function App() {
   const contacto = useRef(null);
   const [cuentaAbierta, setCuentaAbierta] = useState(false);
   const [politica, setPolitica] = useState(null);
+  const [promo, setPromo] = useState(null);
 
   useEffect(() => {
     const control = new AbortController();
@@ -302,7 +305,7 @@ export default function App() {
 
   const categorias = ["Todos", ...new Set(productos.map((p) => p.categoria))];
   const visibles = productos
-    .filter((p) => (categoria === "Todos" || p.categoria === categoria) && normal(p.nombre + " " + p.desc).includes(normal(busqueda.trim())))
+    .filter((p) => (categoria === "Todos" || p.categoria === categoria) && (!promo || pasaPromo(promo, p)) && normal(p.nombre + " " + p.desc).includes(normal(busqueda.trim())))
     .sort((a, b) => (orden === "menor" ? a.precio - b.precio : orden === "mayor" ? b.precio - a.precio : a.id - b.id));
 
   const items = productos.filter((p) => carrito[p.id] && p.stock > 0).map((p) => ({ ...p, cantidad: Math.min(carrito[p.id], p.stock) }));
@@ -313,6 +316,11 @@ export default function App() {
   const irCatalogo = () => catalogo.current?.scrollIntoView({ behavior: "smooth" });
 
   const elegirCategoria = (c) => { setBusqueda(""); setCategoria(c); irCatalogo(); };
+  const elegirPromo = (id) => {
+    setBusqueda(""); setCategoria("Todos");
+    setPromo(promo === id ? null : id);
+    if (promo !== id) irCatalogo();
+  };
   const irInicio = () => window.scrollTo({ top: 0, behavior: "smooth" });
   const irContacto = () => contacto.current?.scrollIntoView({ behavior: "smooth" });
   const menu = [["Inicio", irInicio], ["Productos", irCatalogo], ["Contacto", irContacto]];
@@ -365,6 +373,8 @@ export default function App() {
         </div>
       </section>
 
+      <PromocionesSection productos={productos} activa={promo} onElegir={elegirPromo} subtotal={subtotal} envioGratis={ENVIO_GRATIS} />
+
       {destacadas.length > 0 && (
         <section className="mx-auto max-w-7xl px-4 pt-8">
           <h2 className="mb-4 text-center text-xl font-extrabold">Compra por categoría</h2>
@@ -388,6 +398,13 @@ export default function App() {
               className={`whitespace-nowrap rounded-full px-5 py-2 text-sm font-semibold transition ${categoria === c ? "bg-blue-800 text-white shadow" : "border border-slate-200 bg-white text-slate-700 hover:border-blue-800"}`}>{c}</button>
           ))}
         </div>
+        {promo && (
+          <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm">
+            <BadgePercent size={18} className="text-amber-700" />
+            <span>Promoción: <b>{nombrePromo(promo)}</b> · {visibles.length} {visibles.length === 1 ? "producto" : "productos"}</span>
+            <button onClick={() => setPromo(null)} className="ml-auto flex items-center gap-1 font-semibold text-blue-800 underline"><X size={16} />Quitar filtro</button>
+          </div>
+        )}
         <div className="mb-4 flex items-center justify-between gap-3">
           <h2 className="text-lg font-extrabold">{categoria === "Todos" ? "Catálogo" : categoria}
             {estado === "listo" && <span className="ml-2 text-sm font-medium text-slate-500">{visibles.length} productos</span>}
@@ -409,7 +426,7 @@ export default function App() {
         ) : visibles.length === 0 ? (
           <div className="py-16 text-center">
             <p className="mb-4">No hay productos con esa búsqueda en esta categoría.</p>
-            <button className={btn} onClick={() => { setBusqueda(""); setCategoria("Todos"); }}>Ver todos los productos</button>
+            <button className={btn} onClick={() => { setBusqueda(""); setCategoria("Todos"); setPromo(null); }}>Ver todos los productos</button>
           </div>
         ) : (
           <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4">
@@ -431,6 +448,7 @@ export default function App() {
                   <div className="mt-2 mb-3">
                     <s className="block h-4 text-xs text-slate-400">{p.antes ? mxn(p.antes) : ""}</s>
                     <span className="text-xl font-extrabold sm:text-2xl">{mxn(p.precio)}</span>
+                    {p.antes && <p className="text-xs font-semibold text-green-700">Ahorras {mxn(p.antes - p.precio)}</p>}
                   </div>
                   <button onClick={() => agregar(p)} disabled={p.stock === 0} className={`${btn} mt-auto w-full text-xs sm:text-sm`} style={{ padding: "10px 6px" }}>
                     {p.stock ? "Agregar al carrito" : "Agotado"}
