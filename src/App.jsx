@@ -1,14 +1,12 @@
 import { useState, useEffect, useRef } from "react";
-import Papa from "papaparse";
 import { Search, ShoppingBag, X, Plus, Minus, Trash2, CheckCircle2, Truck, User, CreditCard, PackageCheck, RefreshCw, BadgePercent, ChevronLeft, ChevronRight } from "lucide-react";
 import PromocionesSection, { pasaPromo, nombrePromo } from "./PromocionesSection";
+import { supabase, urlImagen } from "./lib/supabase";
 
 // Cambia aquí las reglas de envío
 const ENVIO_GRATIS = 1500;
 const COSTO_ENVIO = 99;
 
-// Pega aquí el enlace CSV de tu hoja publicada
-const URL_CSV = "https://docs.google.com/spreadsheets/d/e/2PACX-1vRvhcbImnWRuynnHHKRjqeoZ19xOk2JpdsSNMNMjMEBu4ymKGZdbnZZZFMzztyVdpDiQQq2jotU9uC6/pub?output=csv";
 const CLAVE_CARRITO = "surtido-carrito";
 const CLAVE_CUENTA = "pochacca-cuenta";
 const CLAVE_PEDIDOS = "pochacca-pedidos";
@@ -37,24 +35,26 @@ const mxn = (n) => new Intl.NumberFormat("es-MX", { style: "currency", currency:
 // Acepta "189", "$1,299" o "1299.50"
 const numero = (v) => Number(String(v ?? "").replace(/[$,\s]/g, "")) || 0;
 
-// Junta imagen, imagen_2, imagen_3… (en orden), sin vacíos ni repetidas
-function leerImagenes(f) {
-  const urls = Object.keys(f)
-    .filter((k) => /^imagen(_\d+)?$/.test(k))
-    .sort((a, b) => (parseInt(a.split("_")[1], 10) || 1) - (parseInt(b.split("_")[1], 10) || 1))
-    .map((k) => String(f[k] ?? "").trim())
-    .filter(Boolean);
-  return [...new Set(urls)];
+// Junta las imágenes del producto (columna imagenes text[]), sin vacíos ni repetidas.
+// Acepta URLs completas o nombres de archivo dentro del bucket "productos".
+function leerImagenes(valor) {
+  const lista = Array.isArray(valor) ? valor : [];
+  return [...new Set(lista.map((v) => urlImagen(v)).filter(Boolean))];
 }
 
-function filaAProducto(f) {
+// Convierte una fila de Supabase al formato que usan tarjetas, galería, carrito y PromocionesSection
+function filaAProducto(f, orden = 0) {
   const precio = numero(f.precio);
   const antes = numero(f.precio_anterior);
-  const imagenes = leerImagenes(f);
+  const imagenes = leerImagenes(f.imagenes);
+  const cat = Array.isArray(f.categorias) ? f.categorias[0] : f.categorias;
   return {
-    id: numero(f.id),
+    id: f.id, // uuid (texto)
+    orden, // posición original (created_at), reemplaza el orden por id numérico
+    sku: f.sku || "",
     nombre: (f.nombre || "").trim(),
-    categoria: (f.categoria || "").trim() || "Otros",
+    categoria: (cat?.nombre || "").trim() || "Otros",
+    categoriaSlug: cat?.slug || "otros",
     precio,
     antes: antes > precio ? antes : null,
     desc: (f.descripcion || "").trim(),
@@ -62,7 +62,7 @@ function filaAProducto(f) {
     imagen: imagenes[0] || "",
     foto: imagenes[0] || "",
     stock: Math.max(0, Math.floor(numero(f.stock))),
-    promos: String(f.promo ?? "").split(/[,;|]/).map((x) => x.trim()).filter(Boolean),
+    promos: Array.isArray(f.promos) ? f.promos.map((x) => String(x).trim()).filter(Boolean) : [],
   };
 }
 
@@ -383,18 +383,19 @@ export default function App() {
   const [promo, setPromo] = useState(null);
 
   useEffect(() => {
+    if (!supabase) { setEstado("error"); return; }
     const control = new AbortController();
     setEstado("cargando");
     (async () => {
       try {
-        const res = await fetch(URL_CSV, { cache: "no-store", signal: control.signal });
-        if (!res.ok) throw new Error(res.status);
-        const { data, meta } = Papa.parse(await res.text(), {
-          header: true, skipEmptyLines: true,
-          transformHeader: (h) => h.trim().toLowerCase(),
-        });
-        if (!["id", "nombre", "precio", "stock"].every((c) => meta.fields?.includes(c))) throw new Error("columnas");
-        setProductos(data.map(filaAProducto).filter((p) => p.id && p.nombre && p.precio > 0));
+        const { data, error } = await supabase
+          .from("productos")
+          .select("id, sku, nombre, precio, precio_anterior, stock, descripcion, imagenes, promos, created_at, categorias(nombre, slug)")
+          .eq("activo", true)
+          .order("created_at", { ascending: true })
+          .abortSignal(control.signal);
+        if (error) throw error;
+        setProductos((data ?? []).map(filaAProducto).filter((p) => p.id && p.nombre && p.precio > 0));
         setEstado("listo");
       } catch (e) {
         if (!control.signal.aborted) setEstado("error");
@@ -439,7 +440,7 @@ export default function App() {
   const categorias = ["Todos", ...new Set(productos.map((p) => p.categoria))];
   const visibles = productos
     .filter((p) => (categoria === "Todos" || p.categoria === categoria) && (!promo || pasaPromo(promo, p)) && normal(p.nombre + " " + p.desc).includes(normal(busqueda.trim())))
-    .sort((a, b) => (orden === "menor" ? a.precio - b.precio : orden === "mayor" ? b.precio - a.precio : a.id - b.id));
+    .sort((a, b) => (orden === "menor" ? a.precio - b.precio : orden === "mayor" ? b.precio - a.precio : a.orden - b.orden));
 
   const items = productos.filter((p) => cantidadEnCarrito(carrito, p) > 0).map((p) => ({ ...p, cantidad: cantidadEnCarrito(carrito, p) }));
   const piezas = items.reduce((s, p) => s + p.cantidad, 0);
@@ -553,8 +554,13 @@ export default function App() {
           <p role="status" className="animate-pulse py-16 text-center font-semibold text-blue-800">Cargando productos...</p>
         ) : estado === "error" ? (
           <div role="alert" className="py-16 text-center">
-            <p className="mb-4">No se pudo cargar el inventario. Revisa el enlace CSV, los encabezados y tu conexión.</p>
+            <p className="mb-4">No se pudo cargar el inventario. Revisa tu conexión e inténtalo de nuevo.</p>
             <button className={btn} onClick={() => setIntento((i) => i + 1)}>Reintentar</button>
+          </div>
+        ) : productos.length === 0 ? (
+          <div className="py-16 text-center">
+            <p className="mb-4">Por ahora no hay productos disponibles. Vuelve pronto.</p>
+            <button className={btn} onClick={() => setIntento((i) => i + 1)}>Actualizar</button>
           </div>
         ) : visibles.length === 0 ? (
           <div className="py-16 text-center">
