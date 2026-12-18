@@ -1,9 +1,9 @@
 import { useState, useEffect, useRef } from "react";
-import { Search, ShoppingBag, X, Plus, Minus, Trash2, CheckCircle2, Truck, User, CreditCard, PackageCheck, RefreshCw, BadgePercent, ChevronLeft, ChevronRight, Copy, MessageCircle } from "lucide-react";
+import { Search, ShoppingBag, X, Plus, Minus, Trash2, CheckCircle2, Truck, User, CreditCard, PackageCheck, RefreshCw, BadgePercent, ChevronLeft, ChevronRight, Copy, MessageCircle, Landmark, Clock, XCircle } from "lucide-react";
 import PromocionesSection, { pasaPromo, nombrePromo } from "./PromocionesSection";
 import { supabase, urlImagen } from "./lib/supabase";
 
-// Cambia aquí las reglas de envío (deben coincidir con api/crear-pedido.js)
+// Cambia aquí las reglas de envío (deben coincidir con api/crear-pedido.js y api/crear-pago.js)
 const ENVIO_GRATIS = 1500;
 const COSTO_ENVIO = 99;
 
@@ -28,8 +28,15 @@ const DATOS_SPEI = {
 const POLITICAS = {
   Envíos: "Enviamos a todo México. El envío es gratis en compras desde $1,500 MXN; en compras menores cuesta $99 MXN.",
   "Cambios y devoluciones": "Si tienes un problema con tu pedido, contáctanos con tu folio y te atenderemos directamente.",
-  Privacidad: "Usamos tu nombre y teléfono únicamente para gestionar tu pedido y contactarte. Tu carrito y tus folios también se guardan en este navegador.",
+  Privacidad: "Usamos tu nombre y teléfono únicamente para gestionar tu pedido y contactarte. Si pagas con Mercado Pago, tu correo se comparte con Mercado Pago para procesar el pago. Tu carrito y tus folios también se guardan en este navegador.",
 };
+
+const METODOS_PAGO = [
+  ["spei", Landmark, "Transferencia SPEI (0% comisión)", "Pagas desde tu banca en línea"],
+  ["mp", CreditCard, "Tarjeta / OXXO (Mercado Pago)", "Crédito, débito o efectivo en OXXO"],
+];
+
+const CORREO_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const leer = (clave, defecto) => {
   try { return JSON.parse(localStorage.getItem(clave)) ?? defecto; } catch { return defecto; }
@@ -250,7 +257,49 @@ function VistaRapida({ p, enCarrito, agregar, cerrar }) {
 
 const campo = "w-full rounded-xl border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600";
 
-// Pantalla que se muestra dentro del carrito cuando el pedido ya quedó registrado
+// Aviso que se muestra al volver de Mercado Pago (?pago=exito|pendiente|fallo&folio=PS-XXXXX)
+const AVISOS_PAGO = {
+  exito: {
+    Icono: CheckCircle2,
+    clase: "border-green-300 bg-green-50 text-green-900",
+    icono: "text-green-600",
+    titulo: "¡Gracias por tu compra!",
+    texto: (f) => `Recibimos tu pago${f ? ` del pedido ${f}` : ""}. Lo estamos confirmando y te contactaremos para coordinar tu envío.`,
+  },
+  pendiente: {
+    Icono: Clock,
+    clase: "border-amber-300 bg-amber-50 text-amber-900",
+    icono: "text-amber-600",
+    titulo: "Tu pago está pendiente",
+    texto: (f) => `Tu pedido${f ? ` ${f}` : ""} se confirmará cuando se acredite el pago. Si elegiste OXXO, págalo en tienda con tu ficha; puede tardar unas horas en reflejarse.`,
+  },
+  fallo: {
+    Icono: XCircle,
+    clase: "border-red-300 bg-red-50 text-red-900",
+    icono: "text-red-600",
+    titulo: "No se pudo completar tu pago",
+    texto: (f) => `No se realizó ningún cargo${f ? ` al pedido ${f}` : ""}. Tu carrito sigue guardado: puedes intentarlo de nuevo o elegir Transferencia SPEI.`,
+  },
+};
+
+function AvisoPago({ aviso, cerrar }) {
+  const a = AVISOS_PAGO[aviso.tipo];
+  const { Icono } = a;
+  return (
+    <section className="mx-auto max-w-7xl px-4 pt-4">
+      <div role="status" className={`flex items-start gap-3 rounded-2xl border p-4 ${a.clase}`}>
+        <Icono size={24} className={`mt-0.5 flex-shrink-0 ${a.icono}`} />
+        <div className="flex-1 text-sm">
+          <p className="font-extrabold">{a.titulo}</p>
+          <p className="mt-0.5">{a.texto(aviso.folio)}</p>
+        </div>
+        <button aria-label="Cerrar aviso" onClick={cerrar} className="rounded-full p-1 hover:bg-black/5"><X size={18} /></button>
+      </div>
+    </section>
+  );
+}
+
+// Pantalla que se muestra dentro del carrito cuando el pedido ya quedó registrado (SPEI)
 function PedidoConfirmado({ pedido, seguir, avisar }) {
   const copiarClabe = async () => {
     try {
@@ -394,11 +443,13 @@ export default function App() {
   const [politica, setPolitica] = useState(null);
   const [promo, setPromo] = useState(null);
 
-  // Pedido SPEI (formulario dentro del carrito)
-  const [cliente, setCliente] = useState({ nombre: "", telefono: "" });
+  // Pedido (formulario dentro del carrito)
+  const [metodoPago, setMetodoPago] = useState("spei"); // spei | mp
+  const [cliente, setCliente] = useState({ nombre: "", telefono: "", correo: "" });
   const [enviando, setEnviando] = useState(false);
   const [errorPedido, setErrorPedido] = useState("");
-  const [pedidoCreado, setPedidoCreado] = useState(null); // { folio, total, nombre }
+  const [pedidoCreado, setPedidoCreado] = useState(null); // { folio, total, nombre } (solo SPEI)
+  const [avisoPago, setAvisoPago] = useState(null); // { tipo: exito|pendiente|fallo, folio } al volver de Mercado Pago
 
   useEffect(() => {
     if (!supabase) { setEstado("error"); return; }
@@ -421,6 +472,33 @@ export default function App() {
     })();
     return () => control.abort();
   }, [intento]);
+
+  // Al volver de Mercado Pago: lee ?pago=...&folio=..., muestra el aviso y, si fue exitoso, vacía el carrito
+  useEffect(() => {
+    let params;
+    try { params = new URLSearchParams(window.location.search); } catch { return; }
+    const pago = params.get("pago");
+    if (!["exito", "pendiente", "fallo"].includes(pago)) return;
+    const folio = (params.get("folio") || "").toUpperCase();
+    setAvisoPago({ tipo: pago, folio: /^PS-[A-Z0-9]{5}$/.test(folio) ? folio : "" });
+    if (pago === "exito") {
+      setCarrito({});
+      setPedidoCreado(null);
+    }
+    // Limpia la URL para que al recargar no se repita el aviso
+    params.delete("pago");
+    params.delete("folio");
+    const resto = params.toString();
+    try { window.history.replaceState(null, "", window.location.pathname + (resto ? `?${resto}` : "") + window.location.hash); } catch {}
+    window.scrollTo({ top: 0 });
+  }, []);
+
+  // Si el cliente regresa con "Atrás" desde Mercado Pago, la página puede restaurarse con el botón bloqueado
+  useEffect(() => {
+    const restaurada = (e) => { if (e.persisted) setEnviando(false); };
+    window.addEventListener("pageshow", restaurada);
+    return () => window.removeEventListener("pageshow", restaurada);
+  }, []);
 
   useEffect(() => {
     try { localStorage.setItem(CLAVE_CARRITO, JSON.stringify(carrito)); } catch {}
@@ -467,26 +545,32 @@ export default function App() {
   const envio = subtotal === 0 || subtotal >= ENVIO_GRATIS ? 0 : COSTO_ENVIO;
   const total = subtotal + envio;
   const confirmacion = pedidoCreado && items.length === 0;
+  const esMP = metodoPago === "mp";
   const irCatalogo = () => catalogo.current?.scrollIntoView({ behavior: "smooth" });
 
   // Envía el pedido al servidor. El servidor ignora precios del cliente y calcula el total real.
+  // SPEI → /api/crear-pedido (muestra los datos de transferencia)
+  // Tarjeta / OXXO → /api/crear-pago (redirige al checkout de Mercado Pago)
   const confirmarPedido = async () => {
     if (enviando) return;
     const nombre = cliente.nombre.replace(/\s+/g, " ").trim();
     const telefono = cliente.telefono.replace(/\D/g, "");
+    const correo = cliente.correo.trim();
     if (nombre.length < 3) return setErrorPedido("Escribe tu nombre completo.");
     if (telefono.length !== 10) return setErrorPedido("El teléfono debe tener 10 dígitos.");
+    if (esMP && !CORREO_VALIDO.test(correo)) return setErrorPedido("Escribe un correo válido para tu pago con Mercado Pago.");
 
     setEnviando(true);
     setErrorPedido("");
+    let redirigiendo = false;
     try {
-      const resp = await fetch("/api/crear-pedido", {
+      const resp = await fetch(esMP ? "/api/crear-pago" : "/api/crear-pedido", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           cliente_nombre: nombre,
           cliente_telefono: telefono,
-          metodo_pago: "spei",
+          ...(esMP ? { cliente_correo: correo } : { metodo_pago: "spei" }),
           items: items.map((p) => ({ producto_id: p.id, cantidad: p.cantidad })),
         }),
       });
@@ -495,6 +579,17 @@ export default function App() {
         if (resp.status === 409) setIntento((i) => i + 1); // el inventario cambió: recarga existencias
         throw new Error(data?.error || "No se pudo registrar tu pedido. Inténtalo de nuevo.");
       }
+
+      if (esMP) {
+        if (typeof data.checkout_url !== "string" || !/^https:\/\//i.test(data.checkout_url)) {
+          throw new Error("No pudimos abrir Mercado Pago. Inténtalo de nuevo.");
+        }
+        // El carrito se conserva: se vacía al volver con ?pago=exito
+        redirigiendo = true;
+        window.location.assign(data.checkout_url);
+        return;
+      }
+
       const totalServidor = Number(data.total);
       guardar(CLAVE_PEDIDOS, [...leer(CLAVE_PEDIDOS, []), { folio: data.folio, total: totalServidor, fecha: new Date().toLocaleDateString("es-MX") }]);
       setPedidoCreado({ folio: data.folio, total: totalServidor, nombre });
@@ -502,7 +597,7 @@ export default function App() {
     } catch (e) {
       setErrorPedido(e instanceof TypeError ? "No pudimos conectarnos. Revisa tu conexión e inténtalo de nuevo." : e.message);
     } finally {
-      setEnviando(false);
+      if (!redirigiendo) setEnviando(false); // al redirigir, el botón queda bloqueado para evitar pedidos dobles
     }
   };
 
@@ -549,6 +644,8 @@ export default function App() {
           </div>
         </nav>
       </header>
+
+      {avisoPago && <AvisoPago aviso={avisoPago} cerrar={() => setAvisoPago(null)} />}
 
       <section className="mx-auto max-w-7xl px-4 pt-4">
         <div className="flex flex-col justify-between gap-4 rounded-2xl bg-blue-800 p-5 text-white md:flex-row md:items-center md:px-8">
@@ -745,10 +842,34 @@ export default function App() {
                   ))}
                 </div>
                 {items.length > 0 && (
-                  <div className="space-y-2 border-t bg-white p-4 text-sm">
+                  <div className="max-h-[60vh] space-y-2 overflow-y-auto border-t bg-white p-4 text-sm">
                     <div className="flex justify-between"><span>Subtotal</span><span>{mxn(subtotal)}</span></div>
                     <div className="flex justify-between"><span>Envío</span><span>{envio ? mxn(envio) : "Gratis"}</span></div>
                     <div className="flex justify-between text-xl font-extrabold"><span>Total</span><span>{mxn(total)}</span></div>
+
+                    <fieldset className="space-y-2 pt-1" disabled={enviando}>
+                      <legend className="mb-1 text-xs font-bold uppercase tracking-wide text-slate-500">Método de pago</legend>
+                      {METODOS_PAGO.map(([valor, Icono, titulo, subtitulo]) => (
+                        <label
+                          key={valor}
+                          className={`flex cursor-pointer items-center gap-3 rounded-xl border-2 p-3 transition ${metodoPago === valor ? "border-blue-800 bg-blue-50" : "border-slate-200 bg-white hover:border-blue-300"} ${enviando ? "opacity-60" : ""}`}
+                        >
+                          <input
+                            type="radio"
+                            name="metodo-pago"
+                            value={valor}
+                            checked={metodoPago === valor}
+                            onChange={() => { setMetodoPago(valor); setErrorPedido(""); }}
+                            className="h-4 w-4 accent-blue-800"
+                          />
+                          <Icono size={20} className="flex-shrink-0 text-blue-800" />
+                          <span className="flex-1">
+                            <span className="block font-bold leading-tight">{titulo}</span>
+                            <span className="block text-xs text-slate-500">{subtitulo}</span>
+                          </span>
+                        </label>
+                      ))}
+                    </fieldset>
 
                     <div className="grid gap-2 pt-1">
                       <input
@@ -771,11 +892,30 @@ export default function App() {
                         disabled={enviando}
                         onChange={(e) => { setCliente({ ...cliente, telefono: e.target.value.replace(/\D/g, "").slice(0, 10) }); setErrorPedido(""); }}
                       />
+                      {esMP && (
+                        <input
+                          className={campo}
+                          placeholder="Correo electrónico"
+                          aria-label="Correo electrónico"
+                          type="email"
+                          inputMode="email"
+                          autoComplete="email"
+                          value={cliente.correo}
+                          disabled={enviando}
+                          onChange={(e) => { setCliente({ ...cliente, correo: e.target.value }); setErrorPedido(""); }}
+                        />
+                      )}
                     </div>
-                    <p className="text-xs text-slate-500">Pagas por Transferencia SPEI. Al confirmar te mostramos los datos para pagar.</p>
+                    <p className="text-xs text-slate-500">
+                      {esMP
+                        ? "Pagas con tarjeta o en efectivo en OXXO en el sitio seguro de Mercado Pago. Al confirmar te redirigimos para completar el pago."
+                        : "Pagas por Transferencia SPEI. Al confirmar te mostramos los datos para pagar."}
+                    </p>
                     {errorPedido && <p role="alert" className="text-sm text-red-600">{errorPedido}</p>}
                     <button className={`${btn} w-full`} onClick={confirmarPedido} disabled={enviando} aria-busy={enviando}>
-                      {enviando ? "Enviando pedido..." : `Confirmar pedido por ${mxn(total)}`}
+                      {enviando
+                        ? (esMP ? "Redirigiendo a Mercado Pago..." : "Enviando pedido...")
+                        : (esMP ? `Pagar ${mxn(total)} con Mercado Pago` : `Confirmar pedido por ${mxn(total)}`)}
                     </button>
                   </div>
                 )}
