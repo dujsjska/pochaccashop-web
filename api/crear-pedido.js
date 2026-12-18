@@ -1,0 +1,174 @@
+// api/crear-pedido.js — Vercel Serverless Function (ESM)
+// Crea un pedido real en Supabase pagado por Transferencia SPEI.
+// Los precios y el stock se leen SIEMPRE desde la tabla `productos` en el servidor.
+// El stock NO se descuenta aquí: se descontará cuando se confirme el pago.
+import { createClient } from "@supabase/supabase-js";
+import { randomInt } from "node:crypto";
+
+// Reglas de envío (mantenlas iguales a las de src/App.jsx)
+const ENVIO_GRATIS = 1500;
+const COSTO_ENVIO = 99;
+
+const MAX_ITEMS = 50; // productos distintos por pedido
+const MAX_CANTIDAD = 999; // piezas por producto (el stock real manda)
+const LARGO_FOLIO = 5;
+// Sin 0, O, 1 ni I para evitar confusiones al dictar o copiar el folio
+const ALFABETO = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+class ErrorPedido extends Error {
+  constructor(status, mensaje) {
+    super(mensaje);
+    this.status = status;
+  }
+}
+
+const redondear = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
+
+function generarFolio() {
+  let s = "";
+  for (let i = 0; i < LARGO_FOLIO; i++) s += ALFABETO[randomInt(ALFABETO.length)];
+  return `PS-${s}`;
+}
+
+function validarEntrada(body) {
+  let d = body;
+  if (typeof d === "string") {
+    try { d = JSON.parse(d); } catch { d = null; }
+  }
+  if (!d || typeof d !== "object") throw new ErrorPedido(400, "Solicitud inválida.");
+
+  const cliente_nombre = String(d.cliente_nombre ?? "").replace(/\s+/g, " ").trim();
+  if (cliente_nombre.length < 3 || cliente_nombre.length > 100) {
+    throw new ErrorPedido(400, "Escribe tu nombre completo.");
+  }
+
+  const cliente_telefono = String(d.cliente_telefono ?? "").replace(/\D/g, "");
+  if (cliente_telefono.length !== 10) {
+    throw new ErrorPedido(400, "El teléfono debe tener 10 dígitos.");
+  }
+
+  if (d.metodo_pago !== "spei") {
+    throw new ErrorPedido(400, "Por ahora solo está disponible la transferencia SPEI.");
+  }
+
+  if (!Array.isArray(d.items) || d.items.length === 0 || d.items.length > MAX_ITEMS) {
+    throw new ErrorPedido(400, "Tu carrito está vacío o tiene demasiados productos.");
+  }
+
+  // Une líneas repetidas del mismo producto y descarta cualquier otro dato (p. ej. precios del cliente)
+  const acumulado = new Map();
+  for (const it of d.items) {
+    const id = String(it?.producto_id ?? "").toLowerCase();
+    const cantidad = Number(it?.cantidad);
+    if (!UUID.test(id) || !Number.isInteger(cantidad) || cantidad < 1 || cantidad > MAX_CANTIDAD) {
+      throw new ErrorPedido(400, "Hay un producto inválido en tu carrito.");
+    }
+    acumulado.set(id, (acumulado.get(id) ?? 0) + cantidad);
+  }
+  const items = [...acumulado].map(([producto_id, cantidad]) => ({ producto_id, cantidad }));
+
+  return { cliente_nombre, cliente_telefono, items };
+}
+
+export default async function handler(req, res) {
+  res.setHeader("Cache-Control", "no-store");
+
+  if (req.method !== "POST") {
+    res.setHeader("Allow", "POST");
+    return res.status(405).json({ ok: false, error: "Método no permitido." });
+  }
+
+  const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
+  const llave = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if (!url || !llave) {
+    console.error("crear-pedido: faltan VITE_SUPABASE_URL o SUPABASE_SERVICE_ROLE_KEY");
+    return res.status(500).json({ ok: false, error: "El servidor no está configurado. Inténtalo más tarde." });
+  }
+
+  // La service role salta RLS: solo vive en el servidor, nunca en el navegador
+  const supabase = createClient(url, llave, {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  try {
+    const { cliente_nombre, cliente_telefono, items } = validarEntrada(req.body);
+
+    // 1) Lee precios y stock reales desde la base de datos
+    const ids = items.map((i) => i.producto_id);
+    const { data: productos, error: errProductos } = await supabase
+      .from("productos")
+      .select("id, nombre, precio, stock, activo")
+      .in("id", ids);
+    if (errProductos) throw errProductos;
+
+    const porId = new Map((productos ?? []).map((p) => [String(p.id).toLowerCase(), p]));
+    const problemas = [];
+    const lineas = [];
+    let subtotal = 0;
+
+    for (const it of items) {
+      const p = porId.get(it.producto_id);
+      const precio = Number(p?.precio);
+      if (!p || !p.activo || !Number.isFinite(precio) || precio <= 0) {
+        problemas.push("un producto de tu carrito ya no está disponible");
+        continue;
+      }
+      const stock = Math.max(0, Math.floor(Number(p.stock) || 0));
+      if (stock < it.cantidad) {
+        problemas.push(stock === 0 ? `${p.nombre}: agotado` : `${p.nombre}: solo quedan ${stock}`);
+        continue;
+      }
+      subtotal += precio * it.cantidad;
+      lineas.push({ producto_id: it.producto_id, cantidad: it.cantidad, precio_unitario: precio });
+    }
+
+    if (problemas.length) {
+      throw new ErrorPedido(409, `Cambió el inventario: ${[...new Set(problemas)].join("; ")}. Revisa tu carrito.`);
+    }
+
+    // 2) Total calculado en el servidor (subtotal + envío)
+    subtotal = redondear(subtotal);
+    const envio = subtotal >= ENVIO_GRATIS ? 0 : COSTO_ENVIO;
+    const total = redondear(subtotal + envio);
+
+    // 3) Inserta el pedido con folio único (reintenta si el folio ya existe)
+    let pedido = null;
+    for (let intento = 0; intento < 5; intento++) {
+      const { data, error } = await supabase
+        .from("pedidos")
+        .insert({
+          folio: generarFolio(),
+          cliente_nombre,
+          cliente_telefono,
+          metodo_pago: "spei",
+          estado: "pendiente",
+          total,
+        })
+        .select("id, folio")
+        .single();
+      if (!error) { pedido = data; break; }
+      if (error.code !== "23505") throw error; // 23505 = folio duplicado
+    }
+    if (!pedido) throw new Error("No se pudo generar un folio único");
+
+    // 4) Inserta las partidas; si falla, elimina el pedido para no dejarlo huérfano
+    const { error: errItems } = await supabase
+      .from("pedido_items")
+      .insert(lineas.map((l) => ({ pedido_id: pedido.id, ...l })));
+    if (errItems) {
+      const { error: errBorrado } = await supabase.from("pedidos").delete().eq("id", pedido.id);
+      if (errBorrado) console.error("crear-pedido: no se pudo revertir el pedido", pedido.id, errBorrado);
+      throw errItems;
+    }
+
+    // 5) El stock NO se descuenta todavía: se hará al confirmar el pago
+    return res.status(201).json({ ok: true, folio: pedido.folio, total, pedido_id: pedido.id });
+  } catch (e) {
+    if (e instanceof ErrorPedido) {
+      return res.status(e.status).json({ ok: false, error: e.message });
+    }
+    console.error("crear-pedido:", e);
+    return res.status(500).json({ ok: false, error: "No se pudo registrar tu pedido. Inténtalo de nuevo." });
+  }
+}

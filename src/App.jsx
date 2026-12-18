@@ -1,9 +1,9 @@
 import { useState, useEffect, useRef } from "react";
-import { Search, ShoppingBag, X, Plus, Minus, Trash2, CheckCircle2, Truck, User, CreditCard, PackageCheck, RefreshCw, BadgePercent, ChevronLeft, ChevronRight } from "lucide-react";
+import { Search, ShoppingBag, X, Plus, Minus, Trash2, CheckCircle2, Truck, User, CreditCard, PackageCheck, RefreshCw, BadgePercent, ChevronLeft, ChevronRight, Copy, MessageCircle } from "lucide-react";
 import PromocionesSection, { pasaPromo, nombrePromo } from "./PromocionesSection";
 import { supabase, urlImagen } from "./lib/supabase";
 
-// Cambia aquí las reglas de envío
+// Cambia aquí las reglas de envío (deben coincidir con api/crear-pedido.js)
 const ENVIO_GRATIS = 1500;
 const COSTO_ENVIO = 99;
 
@@ -18,10 +18,17 @@ const CONTACTO = {
   mercadoLibre: "", // enlace a tu tienda POCHACCA2013
 };
 
+// DATOS PARA TRANSFERENCIA SPEI: reemplaza los placeholders por los reales
+const DATOS_SPEI = {
+  banco: "NOMBRE DEL BANCO",
+  titular: "NOMBRE DEL TITULAR",
+  clabe: "000000000000000000", // 18 dígitos
+};
+
 const POLITICAS = {
   Envíos: "Enviamos a todo México. El envío es gratis en compras desde $1,500 MXN; en compras menores cuesta $99 MXN.",
   "Cambios y devoluciones": "Si tienes un problema con tu pedido, contáctanos con tu folio y te atenderemos directamente.",
-  Privacidad: "En esta versión de demostración, tus datos no se envían a ningún servidor. Tu carrito, cuenta y folios se guardan solo en este navegador.",
+  Privacidad: "Usamos tu nombre y teléfono únicamente para gestionar tu pedido y contactarte. Tu carrito y tus folios también se guardan en este navegador.",
 };
 
 const leer = (clave, defecto) => {
@@ -75,6 +82,7 @@ function leerCarrito() {
 
 const normal = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const btn = "rounded-xl bg-amber-400 text-slate-900 font-bold px-5 py-3 transition hover:bg-amber-300 focus:outline-none focus:ring-4 focus:ring-blue-300 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed";
+const btnWA = "rounded-xl bg-green-600 text-white font-bold px-5 py-3 transition hover:bg-green-700 focus:outline-none focus:ring-4 focus:ring-green-300";
 
 // Unidades de un producto que ya están en el carrito (nunca negativas ni mayores al stock)
 const cantidadEnCarrito = (carrito, p) => Math.min(p.stock, Math.max(0, Math.floor(Number(carrito[p.id]) || 0)));
@@ -240,66 +248,71 @@ function VistaRapida({ p, enCarrito, agregar, cerrar }) {
   );
 }
 
-function Checkout({ total, cerrar, confirmar }) {
-  const [datos, setDatos] = useState({ nombre: "", calle: "", ciudad: "", cp: "", telefono: "" });
-  const [pago, setPago] = useState("Tarjeta");
-  const [error, setError] = useState("");
-  const [pedido, setPedido] = useState(null);
-  const campos = [["nombre", "Nombre completo"], ["calle", "Calle, número y colonia"], ["ciudad", "Ciudad y estado"], ["cp", "Código postal"], ["telefono", "Teléfono"]];
+const campo = "w-full rounded-xl border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600";
 
-  const enviar = () => {
-    if (Object.values(datos).some((v) => !v.trim())) return setError("Completa todos los campos de envío.");
-    if (!/^\d{5}$/.test(datos.cp)) return setError("El código postal debe tener 5 dígitos.");
-    if (datos.telefono.replace(/\D/g, "").length !== 10) return setError("El teléfono debe tener 10 dígitos.");
-    const folio = "PS-" + Date.now().toString().slice(-6);
-    setPedido({ folio, total });
-    guardar(CLAVE_PEDIDOS, [...leer(CLAVE_PEDIDOS, []), { folio, total, fecha: new Date().toLocaleDateString("es-MX") }]);
-    confirmar();
+// Pantalla que se muestra dentro del carrito cuando el pedido ya quedó registrado
+function PedidoConfirmado({ pedido, seguir, avisar }) {
+  const copiarClabe = async () => {
+    try {
+      await navigator.clipboard.writeText(DATOS_SPEI.clabe);
+      avisar("CLABE copiada");
+    } catch {
+      avisar("No se pudo copiar. Selecciona la CLABE manualmente");
+    }
   };
 
+  const mensaje = `Hola, soy ${pedido.nombre}. Te envío el comprobante de mi transferencia SPEI del pedido ${pedido.folio} por ${mxn(pedido.total)}.\nMi dirección de envío es: `;
+  const whatsapp = String(CONTACTO.whatsapp || "").replace(/\D/g, "");
+  const enlaceWA = whatsapp ? `https://wa.me/${whatsapp}?text=${encodeURIComponent(mensaje)}` : "";
+
   return (
-    <Modal cerrar={cerrar}>
-      {pedido ? (
-        <div className="p-10 text-center space-y-3">
-          <CheckCircle2 size={64} className="mx-auto text-green-600" />
-          <h3 className="text-2xl font-bold">Pedido confirmado</h3>
-          <p>Gracias, {datos.nombre}. Tu folio es <b>{pedido.folio}</b>.</p>
-          <p className="text-slate-600">Total: {mxn(pedido.total)}. Pago: {pago}. Envío a {datos.calle}, {datos.ciudad}.</p>
-          <button className={btn} onClick={cerrar}>Seguir comprando</button>
-        </div>
-      ) : (
-        <div className="p-6 space-y-4">
-          <h3 className="text-2xl font-bold">Finalizar compra</h3>
-          <div className="grid sm:grid-cols-2 gap-3">
-            {campos.map(([k, etiqueta]) => (
-              <label key={k} className={`text-sm font-medium ${k === "calle" || k === "nombre" ? "sm:col-span-2" : ""}`}>
-                {etiqueta}
-                <input value={datos[k]} onChange={(e) => { setDatos({ ...datos, [k]: e.target.value }); setError(""); }}
-                  inputMode={k === "cp" || k === "telefono" ? "numeric" : "text"}
-                  className="mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600" />
-              </label>
-            ))}
+    <div className="flex-1 space-y-4 overflow-y-auto p-4">
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 text-center">
+        <CheckCircle2 size={48} className="mx-auto text-green-600" />
+        <h3 className="mt-2 text-xl font-extrabold">Pedido registrado</h3>
+        <p className="mt-1 text-sm text-slate-600">Gracias, {pedido.nombre}. Tu pedido se confirma cuando recibamos tu pago.</p>
+        <div className="mt-3 grid grid-cols-2 gap-2 text-left">
+          <div className="rounded-xl bg-slate-100 p-3">
+            <p className="text-xs text-slate-500">Folio</p>
+            <p className="text-lg font-extrabold">{pedido.folio}</p>
           </div>
-          <fieldset>
-            <legend className="text-sm font-medium mb-2">Método de pago</legend>
-            <div className="flex flex-wrap gap-2">
-              {["Tarjeta", "Transferencia SPEI", "Contra entrega"].map((m) => (
-                <label key={m} className={`cursor-pointer rounded-xl border px-4 py-2 text-sm ${pago === m ? "border-blue-700 bg-blue-50 font-semibold" : "border-slate-300"}`}>
-                  <input type="radio" name="pago" className="mr-2" checked={pago === m} onChange={() => setPago(m)} />{m}
-                </label>
-              ))}
-            </div>
-            <p className="mt-2 text-xs text-slate-500">Demostración: no se realiza ningún cobro.</p>
-          </fieldset>
-          {error && <p role="alert" className="text-red-600 text-sm">{error}</p>}
-          <button className={`${btn} w-full`} onClick={enviar}>Confirmar pedido por {mxn(total)}</button>
+          <div className="rounded-xl bg-slate-100 p-3">
+            <p className="text-xs text-slate-500">Total a pagar</p>
+            <p className="text-lg font-extrabold">{mxn(pedido.total)}</p>
+          </div>
         </div>
+      </div>
+
+      <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm">
+        <h4 className="mb-2 font-extrabold text-blue-900">Datos para Transferencia SPEI</h4>
+        <dl className="space-y-2">
+          <div className="flex justify-between gap-3"><dt className="text-slate-600">Banco</dt><dd className="text-right font-semibold">{DATOS_SPEI.banco}</dd></div>
+          <div className="flex justify-between gap-3"><dt className="text-slate-600">Titular</dt><dd className="text-right font-semibold">{DATOS_SPEI.titular}</dd></div>
+          <div className="flex items-center justify-between gap-3">
+            <dt className="text-slate-600">CLABE</dt>
+            <dd className="flex items-center gap-2 font-semibold">
+              <span className="break-all text-right">{DATOS_SPEI.clabe}</span>
+              <button onClick={copiarClabe} aria-label="Copiar CLABE" className="rounded-full bg-white p-2 shadow-sm transition hover:bg-amber-400"><Copy size={16} /></button>
+            </dd>
+          </div>
+          <div className="flex justify-between gap-3"><dt className="text-slate-600">Concepto o referencia</dt><dd className="text-right font-semibold">{pedido.folio}</dd></div>
+          <div className="flex justify-between gap-3"><dt className="text-slate-600">Monto exacto</dt><dd className="text-right font-semibold">{mxn(pedido.total)}</dd></div>
+        </dl>
+        <p className="mt-3 text-xs text-slate-600">Escribe tu folio como concepto o referencia para identificar tu pago.</p>
+      </div>
+
+      {enlaceWA ? (
+        <a href={enlaceWA} target="_blank" rel="noreferrer" className={`${btnWA} flex w-full items-center justify-center gap-2`}>
+          <MessageCircle size={20} />Enviar comprobante por WhatsApp
+        </a>
+      ) : (
+        <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Envíanos tu comprobante indicando tu folio <b>{pedido.folio}</b> por los medios de contacto de la tienda.</p>
       )}
-    </Modal>
+
+      <button className="w-full rounded-xl border border-slate-300 bg-white px-5 py-3 font-bold transition hover:border-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300" onClick={seguir}>Seguir comprando</button>
+    </div>
   );
 }
-
-const campo = "w-full rounded-xl border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600";
 
 function Cuenta({ cerrar }) {
   const [cuenta, setCuenta] = useState(() => leer(CLAVE_CUENTA, null));
@@ -340,7 +353,7 @@ function Cuenta({ cerrar }) {
         <div className="space-y-2 border-t pt-4">
           <p className="font-bold">Consultar mi pedido</p>
           <div className="flex gap-2">
-            <input className={campo} placeholder="Folio, ej. PS-123456" aria-label="Folio" value={folio} onChange={(e) => setFolio(e.target.value)} />
+            <input className={campo} placeholder="Folio, ej. PS-A1B2C" aria-label="Folio" value={folio} onChange={(e) => setFolio(e.target.value)} />
             <button className={btn} onClick={consultar}>Buscar</button>
           </div>
           {mensaje && <p role="status" className="text-sm">{mensaje}</p>}
@@ -374,13 +387,18 @@ export default function App() {
   const [intento, setIntento] = useState(0);
   const [abierto, setAbierto] = useState(false);
   const [vista, setVista] = useState(null);
-  const [pagando, setPagando] = useState(false);
   const [toast, setToast] = useState("");
   const catalogo = useRef(null);
   const contacto = useRef(null);
   const [cuentaAbierta, setCuentaAbierta] = useState(false);
   const [politica, setPolitica] = useState(null);
   const [promo, setPromo] = useState(null);
+
+  // Pedido SPEI (formulario dentro del carrito)
+  const [cliente, setCliente] = useState({ nombre: "", telefono: "" });
+  const [enviando, setEnviando] = useState(false);
+  const [errorPedido, setErrorPedido] = useState("");
+  const [pedidoCreado, setPedidoCreado] = useState(null); // { folio, total, nombre }
 
   useEffect(() => {
     if (!supabase) { setEstado("error"); return; }
@@ -415,20 +433,21 @@ export default function App() {
   }, [toast]);
 
   useEffect(() => {
-    const esc = (e) => { if (e.key === "Escape") { setVista(null); setAbierto(false); setPagando(false); setCuentaAbierta(false); setPolitica(null); } };
+    const esc = (e) => { if (e.key === "Escape") { setVista(null); setAbierto(false); setCuentaAbierta(false); setPolitica(null); } };
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   }, []);
 
   useEffect(() => {
-    document.body.style.overflow = abierto || vista || pagando || cuentaAbierta || politica ? "hidden" : "";
+    document.body.style.overflow = abierto || vista || cuentaAbierta || politica ? "hidden" : "";
     return () => { document.body.style.overflow = ""; };
-  }, [abierto, vista, pagando, cuentaAbierta, politica]);
+  }, [abierto, vista, cuentaAbierta, politica]);
 
   const agregar = (p, n = 1) => {
     const disp = p.stock - cantidadEnCarrito(carrito, p);
     if (disp <= 0) return setToast(`No hay más existencias de ${p.nombre}`);
     const cantidad = Math.max(1, Math.min(Math.floor(n) || 1, disp));
+    setPedidoCreado(null); // empieza una compra nueva: ya no se muestra la confirmación anterior
     setCarrito((c) => {
       const actual = cantidadEnCarrito(c, p);
       return { ...c, [p.id]: Math.min(p.stock, actual + cantidad) };
@@ -447,7 +466,45 @@ export default function App() {
   const subtotal = items.reduce((s, p) => s + p.precio * p.cantidad, 0);
   const envio = subtotal === 0 || subtotal >= ENVIO_GRATIS ? 0 : COSTO_ENVIO;
   const total = subtotal + envio;
+  const confirmacion = pedidoCreado && items.length === 0;
   const irCatalogo = () => catalogo.current?.scrollIntoView({ behavior: "smooth" });
+
+  // Envía el pedido al servidor. El servidor ignora precios del cliente y calcula el total real.
+  const confirmarPedido = async () => {
+    if (enviando) return;
+    const nombre = cliente.nombre.replace(/\s+/g, " ").trim();
+    const telefono = cliente.telefono.replace(/\D/g, "");
+    if (nombre.length < 3) return setErrorPedido("Escribe tu nombre completo.");
+    if (telefono.length !== 10) return setErrorPedido("El teléfono debe tener 10 dígitos.");
+
+    setEnviando(true);
+    setErrorPedido("");
+    try {
+      const resp = await fetch("/api/crear-pedido", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          cliente_nombre: nombre,
+          cliente_telefono: telefono,
+          metodo_pago: "spei",
+          items: items.map((p) => ({ producto_id: p.id, cantidad: p.cantidad })),
+        }),
+      });
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok || !data?.ok) {
+        if (resp.status === 409) setIntento((i) => i + 1); // el inventario cambió: recarga existencias
+        throw new Error(data?.error || "No se pudo registrar tu pedido. Inténtalo de nuevo.");
+      }
+      const totalServidor = Number(data.total);
+      guardar(CLAVE_PEDIDOS, [...leer(CLAVE_PEDIDOS, []), { folio: data.folio, total: totalServidor, fecha: new Date().toLocaleDateString("es-MX") }]);
+      setPedidoCreado({ folio: data.folio, total: totalServidor, nombre });
+      setCarrito({});
+    } catch (e) {
+      setErrorPedido(e instanceof TypeError ? "No pudimos conectarnos. Revisa tu conexión e inténtalo de nuevo." : e.message);
+    } finally {
+      setEnviando(false);
+    }
+  };
 
   const elegirCategoria = (c) => { setBusqueda(""); setCategoria(c); irCatalogo(); };
   const elegirPromo = (id) => {
@@ -650,41 +707,79 @@ export default function App() {
         <div className="fixed inset-0 z-40" style={{ background: "rgba(15,23,42,.6)" }} onClick={() => setAbierto(false)}>
           <aside role="dialog" aria-label="Carrito" onClick={(e) => e.stopPropagation()} className="absolute right-0 top-0 flex h-full w-full max-w-md flex-col bg-slate-50">
             <div className="flex items-center justify-between bg-blue-900 p-4 text-white">
-              <h2 className="text-lg font-extrabold">Tu carrito ({piezas})</h2>
+              <h2 className="text-lg font-extrabold">{confirmacion ? "Pedido registrado" : `Tu carrito (${piezas})`}</h2>
               <button aria-label="Cerrar carrito" onClick={() => setAbierto(false)}><X /></button>
             </div>
-            {items.length > 0 && (
-              <div className="border-b bg-white p-4">
-                <p className="mb-2 flex items-center gap-2 text-sm font-semibold"><Truck size={18} className="text-blue-800" />{envio ? `Te faltan ${mxn(ENVIO_GRATIS - subtotal)} para envío gratis` : "¡Ya tienes envío gratis!"}</p>
-                <div className="h-3 overflow-hidden rounded-full bg-slate-200"><div className={`h-3 rounded-full transition-all duration-500 ${envio ? "bg-amber-400" : "bg-green-500"}`} style={{ width: `${Math.min(100, (subtotal / ENVIO_GRATIS) * 100)}%` }} /></div>
-              </div>
-            )}
-            <div className="flex-1 space-y-3 overflow-y-auto p-4">
-              {items.length === 0 && (
-                <div className="py-10 text-center">
-                  <p className="mb-4 text-slate-500">Tu carrito está vacío.</p>
-                  <button className={btn} onClick={() => { setAbierto(false); irCatalogo(); }}>Ver catálogo</button>
-                </div>
-              )}
-              {items.map((p) => (
-                <div key={p.id} className="flex gap-3 rounded-2xl border border-slate-200 bg-white p-3">
-                  <Foto p={p} className="h-20 w-20 flex-shrink-0 overflow-hidden rounded-lg text-xs" />
-                  <div className="flex-1">
-                    <p className="line-clamp-2 text-sm font-semibold">{p.nombre}</p>
-                    <p className="mb-2 font-extrabold">{mxn(p.precio * p.cantidad)}</p>
-                    <Cantidad valor={p.cantidad} max={p.stock} cambiar={(n) => setCarrito((c) => ({ ...c, [p.id]: Math.max(1, Math.min(p.stock, n)) }))} />
+
+            {confirmacion ? (
+              <PedidoConfirmado
+                pedido={pedidoCreado}
+                avisar={setToast}
+                seguir={() => { setPedidoCreado(null); setAbierto(false); }}
+              />
+            ) : (
+              <>
+                {items.length > 0 && (
+                  <div className="border-b bg-white p-4">
+                    <p className="mb-2 flex items-center gap-2 text-sm font-semibold"><Truck size={18} className="text-blue-800" />{envio ? `Te faltan ${mxn(ENVIO_GRATIS - subtotal)} para envío gratis` : "¡Ya tienes envío gratis!"}</p>
+                    <div className="h-3 overflow-hidden rounded-full bg-slate-200"><div className={`h-3 rounded-full transition-all duration-500 ${envio ? "bg-amber-400" : "bg-green-500"}`} style={{ width: `${Math.min(100, (subtotal / ENVIO_GRATIS) * 100)}%` }} /></div>
                   </div>
-                  <button aria-label={`Eliminar ${p.nombre}`} onClick={() => quitar(p.id)} className="self-start p-1 text-slate-400 hover:text-red-600"><Trash2 size={18} /></button>
+                )}
+                <div className="flex-1 space-y-3 overflow-y-auto p-4">
+                  {items.length === 0 && (
+                    <div className="py-10 text-center">
+                      <p className="mb-4 text-slate-500">Tu carrito está vacío.</p>
+                      <button className={btn} onClick={() => { setAbierto(false); irCatalogo(); }}>Ver catálogo</button>
+                    </div>
+                  )}
+                  {items.map((p) => (
+                    <div key={p.id} className="flex gap-3 rounded-2xl border border-slate-200 bg-white p-3">
+                      <Foto p={p} className="h-20 w-20 flex-shrink-0 overflow-hidden rounded-lg text-xs" />
+                      <div className="flex-1">
+                        <p className="line-clamp-2 text-sm font-semibold">{p.nombre}</p>
+                        <p className="mb-2 font-extrabold">{mxn(p.precio * p.cantidad)}</p>
+                        <Cantidad valor={p.cantidad} max={p.stock} cambiar={(n) => setCarrito((c) => ({ ...c, [p.id]: Math.max(1, Math.min(p.stock, n)) }))} />
+                      </div>
+                      <button aria-label={`Eliminar ${p.nombre}`} onClick={() => quitar(p.id)} className="self-start p-1 text-slate-400 hover:text-red-600"><Trash2 size={18} /></button>
+                    </div>
+                  ))}
                 </div>
-              ))}
-            </div>
-            {items.length > 0 && (
-              <div className="space-y-2 border-t bg-white p-4 text-sm">
-                <div className="flex justify-between"><span>Subtotal</span><span>{mxn(subtotal)}</span></div>
-                <div className="flex justify-between"><span>Envío</span><span>{envio ? mxn(envio) : "Gratis"}</span></div>
-                <div className="flex justify-between text-xl font-extrabold"><span>Total</span><span>{mxn(total)}</span></div>
-                <button className={`${btn} w-full`} onClick={() => { setAbierto(false); setPagando(true); }}>Proceder al pago</button>
-              </div>
+                {items.length > 0 && (
+                  <div className="space-y-2 border-t bg-white p-4 text-sm">
+                    <div className="flex justify-between"><span>Subtotal</span><span>{mxn(subtotal)}</span></div>
+                    <div className="flex justify-between"><span>Envío</span><span>{envio ? mxn(envio) : "Gratis"}</span></div>
+                    <div className="flex justify-between text-xl font-extrabold"><span>Total</span><span>{mxn(total)}</span></div>
+
+                    <div className="grid gap-2 pt-1">
+                      <input
+                        className={campo}
+                        placeholder="Nombre completo"
+                        aria-label="Nombre completo"
+                        autoComplete="name"
+                        value={cliente.nombre}
+                        disabled={enviando}
+                        onChange={(e) => { setCliente({ ...cliente, nombre: e.target.value }); setErrorPedido(""); }}
+                      />
+                      <input
+                        className={campo}
+                        placeholder="Teléfono (10 dígitos)"
+                        aria-label="Teléfono"
+                        type="tel"
+                        inputMode="numeric"
+                        autoComplete="tel-national"
+                        value={cliente.telefono}
+                        disabled={enviando}
+                        onChange={(e) => { setCliente({ ...cliente, telefono: e.target.value.replace(/\D/g, "").slice(0, 10) }); setErrorPedido(""); }}
+                      />
+                    </div>
+                    <p className="text-xs text-slate-500">Pagas por Transferencia SPEI. Al confirmar te mostramos los datos para pagar.</p>
+                    {errorPedido && <p role="alert" className="text-sm text-red-600">{errorPedido}</p>}
+                    <button className={`${btn} w-full`} onClick={confirmarPedido} disabled={enviando} aria-busy={enviando}>
+                      {enviando ? "Enviando pedido..." : `Confirmar pedido por ${mxn(total)}`}
+                    </button>
+                  </div>
+                )}
+              </>
             )}
           </aside>
         </div>
@@ -700,7 +795,6 @@ export default function App() {
         </Modal>
       )}
       {vista && <VistaRapida key={vista.id} p={vista} enCarrito={cantidadEnCarrito(carrito, vista)} agregar={agregar} cerrar={() => setVista(null)} />}
-      {pagando && <Checkout total={total} cerrar={() => setPagando(false)} confirmar={() => setCarrito({})} />}
 
       <div aria-live="polite" className="pointer-events-none fixed bottom-4 left-4 right-4 z-50 flex justify-center">
         {toast && <div className="flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm text-white shadow-lg"><CheckCircle2 size={18} className="text-amber-400" />{toast}</div>}
