@@ -169,6 +169,18 @@ export default async function handler(req, res) {
       return res.status(e.status).json({ ok: false, error: e.message });
     }
     console.error("crear-pedido:", e);
-    return res.status(500).json({ ok: false, error: "No se pudo registrar tu pedido. Inténtalo de nuevo." });
+    // TEMPORAL: devuelve el detalle del error para depurar. Quitar el bloque `debug` al terminar.
+    return res.status(500).json({
+      ok: false,
+      error: "No se pudo registrar tu pedido. Inténtalo de nuevo.",
+      debug: {
+        name: e?.name,
+        message: e?.message,
+        code: e?.code,
+        details: e?.details,
+        hint: e?.hint,
+        cause: e?.cause?.message,
+      },
+    });
   }
 }
