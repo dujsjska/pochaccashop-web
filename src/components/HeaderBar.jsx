@@ -80,12 +80,13 @@ const SvgBolsa = (
  *  user, perfil       → de useAuth()
  *  piezas             → conteo real de artículos del carrito
  *  busqueda, setBusqueda
+ *  onBuscar           → Enter o clic en la lupa (baja al catálogo)
  *  onCuenta           → abre CuentaModal
  *  onCarrito          → abre el carrito
  *  onInicio           → scroll al inicio al tocar el logo
  *  menu               → [[texto, accion], ...] para la barra secundaria
  */
-export default function HeaderBar({ user, perfil, piezas = 0, busqueda, setBusqueda, onCuenta, onCarrito, onInicio, menu = [] }) {
+export default function HeaderBar({ user, perfil, piezas = 0, busqueda, setBusqueda, onBuscar, onCuenta, onCarrito, onInicio, menu = [] }) {
   const nombre = user ? (perfil?.nombre || user.email || "").split(/[\s@]/)[0] : "";
   const titulo = user ? `Hola, ${nombre || "de nuevo"}` : "Iniciar sesión";
   const textoPiezas = piezas > 99 ? "99+" : String(piezas);
@@ -130,17 +131,28 @@ export default function HeaderBar({ user, perfil, piezas = 0, busqueda, setBusqu
           </button>
 
           {/* ---- Buscador (desktop en línea, móvil en segunda fila) ---- */}
-          <div className="relative order-last w-full lg:order-none lg:mx-3 lg:w-auto lg:flex-1">
+          <form
+            role="search"
+            onSubmit={(e) => { e.preventDefault(); onBuscar?.(); }}
+            className="relative order-last w-full lg:order-none lg:mx-3 lg:w-auto lg:flex-1"
+          >
             <input
               type="search"
+              enterKeyHint="search"
               value={busqueda}
               onChange={(e) => setBusqueda(e.target.value)}
               aria-label="Buscar productos"
               placeholder="¿Qué estás buscando?"
               className="w-full rounded-full border border-white/10 bg-white/95 py-2.5 pl-5 pr-12 text-sm text-slate-900 shadow-inner placeholder:text-slate-400 focus:outline-none focus:ring-4 focus:ring-amber-300/70"
             />
-            <Search size={20} aria-hidden="true" className="pointer-events-none absolute right-4 top-1/2 -translate-y-1/2 text-blue-900" />
-          </div>
+            <button
+              type="submit"
+              aria-label="Buscar"
+              className="absolute right-1.5 top-1/2 grid h-9 w-9 -translate-y-1/2 place-items-center rounded-full text-blue-900 transition hover:bg-amber-300/60 focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-300/70"
+            >
+              <Search size={20} aria-hidden="true" />
+            </button>
+          </form>
 
           {/* ---- Botones ---- */}
           <div className="ml-auto flex min-w-0 items-center gap-2 sm:gap-3">

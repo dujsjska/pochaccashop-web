@@ -89,7 +89,7 @@ function leerCarrito() {
   } catch { return {}; }
 }
 
-const normal = (t) => t.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const normal = (t) => String(t ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const btn = "rounded-xl bg-amber-400 text-slate-900 font-bold px-5 py-3 transition hover:bg-amber-300 focus:outline-none focus:ring-4 focus:ring-blue-300 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed";
 const btnWA = "rounded-xl bg-green-600 text-white font-bold px-5 py-3 transition hover:bg-green-700 focus:outline-none focus:ring-4 focus:ring-green-300";
 
@@ -499,8 +499,15 @@ function Tienda() {
   const quitar = (id) => setCarrito((c) => { const copia = { ...c }; delete copia[id]; return copia; });
 
   const categorias = ["Todos", ...new Set(productos.map((p) => p.categoria))];
+  const terminos = normal(busqueda).split(/\s+/).filter(Boolean);
   const visibles = productos
-    .filter((p) => (categoria === "Todos" || p.categoria === categoria) && (!promo || pasaPromo(promo, p)) && normal(p.nombre + " " + p.desc).includes(normal(busqueda.trim())))
+    .filter((p) => {
+      if (categoria !== "Todos" && p.categoria !== categoria) return false;
+      if (promo && !pasaPromo(promo, p)) return false;
+      if (!terminos.length) return true;
+      const texto = normal(`${p.nombre} ${p.desc} ${p.sku} ${p.categoria}`);
+      return terminos.every((t) => texto.includes(t));
+    })
     .sort((a, b) => (orden === "menor" ? a.precio - b.precio : orden === "mayor" ? b.precio - a.precio : a.orden - b.orden));
 
   const items = productos.filter((p) => cantidadEnCarrito(carrito, p) > 0).map((p) => ({ ...p, cantidad: cantidadEnCarrito(carrito, p) }));
@@ -572,6 +579,14 @@ function Tienda() {
     setPromo(promo === id ? null : id);
     if (promo !== id) irCatalogo();
   };
+  // Al buscar se quita el filtro de categoría/promo (si no, los resultados quedan vacíos en silencio)
+  // y se baja al catálogo la primera vez que se empieza a escribir.
+  const cambiarBusqueda = (v) => {
+    if (v.trim()) { setCategoria("Todos"); setPromo(null); }
+    if (!busqueda.trim() && v.trim()) irCatalogo();
+    setBusqueda(v);
+  };
+  const buscar = () => { if (busqueda.trim()) { setCategoria("Todos"); setPromo(null); } irCatalogo(); };
   const irInicio = () => window.scrollTo({ top: 0, behavior: "smooth" });
   const irContacto = () => contacto.current?.scrollIntoView({ behavior: "smooth" });
   const menu = [["Inicio", irInicio], ["Productos", irCatalogo], ["Contacto", irContacto]];
@@ -590,7 +605,8 @@ function Tienda() {
         perfil={perfil}
         piezas={piezas}
         busqueda={busqueda}
-        setBusqueda={setBusqueda}
+        setBusqueda={cambiarBusqueda}
+        onBuscar={buscar}
         onCuenta={() => setCuentaAbierta(true)}
         onCarrito={() => setAbierto(true)}
         onInicio={irInicio}
