@@ -2,13 +2,14 @@ import { useState, useEffect, useRef } from "react";
 import { Search, ShoppingBag, X, Plus, Minus, Trash2, CheckCircle2, Truck, User, CreditCard, PackageCheck, RefreshCw, BadgePercent, ChevronLeft, ChevronRight, Copy, MessageCircle, Landmark, Clock, XCircle } from "lucide-react";
 import PromocionesSection, { pasaPromo, nombrePromo } from "./PromocionesSection";
 import { supabase, urlImagen } from "./lib/supabase";
+import { AuthProvider, useAuth } from "./context/AuthContext";
+import CuentaModal from "./components/CuentaModal";
 
 // Cambia aquí las reglas de envío (deben coincidir con api/crear-pedido.js y api/crear-pago.js)
 const ENVIO_GRATIS = 1500;
 const COSTO_ENVIO = 99;
 
 const CLAVE_CARRITO = "surtido-carrito";
-const CLAVE_CUENTA = "pochacca-cuenta";
 const CLAVE_PEDIDOS = "pochacca-pedidos";
 
 // LLENA TUS DATOS REALES (lo que quede vacío no se muestra)
@@ -363,55 +364,6 @@ function PedidoConfirmado({ pedido, seguir, avisar }) {
   );
 }
 
-function Cuenta({ cerrar }) {
-  const [cuenta, setCuenta] = useState(() => leer(CLAVE_CUENTA, null));
-  const [datos, setDatos] = useState({ nombre: "", correo: "" });
-  const [folio, setFolio] = useState("");
-  const [mensaje, setMensaje] = useState("");
-  const [aviso, setAviso] = useState("");
-
-  const entrar = () => {
-    if (!datos.nombre.trim() || !/^\S+@\S+\.\S+$/.test(datos.correo)) return setAviso("Escribe tu nombre y un correo válido.");
-    guardar(CLAVE_CUENTA, datos);
-    setCuenta(datos);
-    setAviso("");
-  };
-  const consultar = () => {
-    const p = leer(CLAVE_PEDIDOS, []).find((x) => x.folio === folio.trim().toUpperCase());
-    setMensaje(p ? `${p.folio}: pedido registrado el ${p.fecha} por ${mxn(p.total)}.` : "No encontramos ese folio en este navegador.");
-  };
-
-  return (
-    <Modal cerrar={cerrar}>
-      <div className="space-y-4 p-6">
-        <h3 className="text-2xl font-extrabold">Mi cuenta</h3>
-        {cuenta ? (
-          <div>
-            <p>Hola, <b>{cuenta.nombre}</b> ({cuenta.correo})</p>
-            <button className="text-sm text-blue-700 underline" onClick={() => { guardar(CLAVE_CUENTA, null); setCuenta(null); }}>Cerrar sesión</button>
-          </div>
-        ) : (
-          <div className="space-y-2">
-            <input className={campo} placeholder="Nombre" aria-label="Nombre" value={datos.nombre} onChange={(e) => setDatos({ ...datos, nombre: e.target.value })} />
-            <input className={campo} type="email" placeholder="Correo" aria-label="Correo" value={datos.correo} onChange={(e) => setDatos({ ...datos, correo: e.target.value })} />
-            {aviso && <p role="alert" className="text-sm text-red-600">{aviso}</p>}
-            <button className={`${btn} w-full`} onClick={entrar}>Iniciar sesión</button>
-            <p className="text-xs text-slate-500">Sin contraseña: tus datos se guardan solo en este dispositivo.</p>
-          </div>
-        )}
-        <div className="space-y-2 border-t pt-4">
-          <p className="font-bold">Consultar mi pedido</p>
-          <div className="flex gap-2">
-            <input className={campo} placeholder="Folio, ej. PS-A1B2C" aria-label="Folio" value={folio} onChange={(e) => setFolio(e.target.value)} />
-            <button className={btn} onClick={consultar}>Buscar</button>
-          </div>
-          {mensaje && <p role="status" className="text-sm">{mensaje}</p>}
-        </div>
-      </div>
-    </Modal>
-  );
-}
-
 function DatosContacto() {
   const enlaces = [
     CONTACTO.whatsapp && ["WhatsApp", `https://wa.me/${CONTACTO.whatsapp}`],
@@ -426,7 +378,8 @@ function DatosContacto() {
   );
 }
 
-export default function App() {
+function Tienda() {
+  const { user, perfil, getToken } = useAuth();
   const [busqueda, setBusqueda] = useState("");
   const [categoria, setCategoria] = useState("Todos");
   const [orden, setOrden] = useState("destacados");
@@ -450,6 +403,16 @@ export default function App() {
   const [errorPedido, setErrorPedido] = useState("");
   const [pedidoCreado, setPedidoCreado] = useState(null); // { folio, total, nombre } (solo SPEI)
   const [avisoPago, setAvisoPago] = useState(null); // { tipo: exito|pendiente|fallo, folio } al volver de Mercado Pago
+
+  // Con sesión iniciada, autocompleta nombre, teléfono y correo sin pisar lo que ya escribió la persona
+  useEffect(() => {
+    if (!user) return;
+    setCliente((c) => ({
+      nombre: c.nombre || perfil?.nombre || "",
+      telefono: c.telefono || String(perfil?.telefono ?? "").replace(/\D/g, "").slice(0, 10),
+      correo: c.correo || user.email || "",
+    }));
+  }, [user?.id, perfil?.nombre, perfil?.telefono]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!supabase) { setEstado("error"); return; }
@@ -564,9 +527,10 @@ export default function App() {
     setErrorPedido("");
     let redirigiendo = false;
     try {
+      const token = await getToken(); // null si compra como invitado
       const resp = await fetch(esMP ? "/api/crear-pago" : "/api/crear-pedido", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
         body: JSON.stringify({
           cliente_nombre: nombre,
           cliente_telefono: telefono,
@@ -630,8 +594,8 @@ export default function App() {
               className="w-full rounded-full bg-white py-3 pl-5 pr-12 text-sm focus:outline-none focus:ring-4 focus:ring-amber-400" />
             <Search size={20} className="pointer-events-none absolute right-4 top-3 text-blue-900" />
           </div>
-          <button onClick={() => setCuentaAbierta(true)} aria-label="Iniciar sesión o ver mi cuenta" className="ml-auto flex items-center gap-2 rounded-full p-3 text-sm font-semibold text-white hover:bg-blue-800">
-            <User size={20} /><span className="hidden lg:inline">Iniciar sesión / Mi cuenta</span>
+          <button onClick={() => setCuentaAbierta(true)} aria-label={user ? "Mi cuenta y mis pedidos" : "Iniciar sesión o crear cuenta"} className="ml-auto flex items-center gap-2 rounded-full p-3 text-sm font-semibold text-white hover:bg-blue-800">
+            <User size={20} /><span className="hidden lg:inline">{user ? `Hola, ${(perfil?.nombre || user.email || "").split(/[\s@]/)[0]}` : "Iniciar sesión / Mi cuenta"}</span>
           </button>
           <button onClick={() => setAbierto(true)} aria-label={`Abrir carrito, ${piezas} artículos`} className="relative rounded-full p-3 text-white hover:bg-blue-800">
             <ShoppingBag />
@@ -925,7 +889,7 @@ export default function App() {
         </div>
       )}
 
-      {cuentaAbierta && <Cuenta cerrar={() => setCuentaAbierta(false)} />}
+      {cuentaAbierta && <CuentaModal cerrar={() => setCuentaAbierta(false)} />}
       {politica && (
         <Modal cerrar={() => setPolitica(null)}>
           <div className="p-8">
@@ -940,5 +904,13 @@ export default function App() {
         {toast && <div className="flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm text-white shadow-lg"><CheckCircle2 size={18} className="text-amber-400" />{toast}</div>}
       </div>
     </div>
+  );
+}
+
+export default function App() {
+  return (
+    <AuthProvider>
+      <Tienda />
+    </AuthProvider>
   );
 }

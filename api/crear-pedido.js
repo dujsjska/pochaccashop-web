@@ -3,6 +3,7 @@
 // Los precios y el stock se leen SIEMPRE desde la tabla `productos` en el servidor.
 // El stock NO se descuenta aquí: se descontará cuando se confirme el pago.
 import { createClient } from "@supabase/supabase-js";
+import { usuarioDeLaPeticion } from "./_usuario.js";
 import { randomInt } from "node:crypto";
 
 // Reglas de envío (mantenlas iguales a las de src/App.jsx)
@@ -93,6 +94,8 @@ export default async function handler(req, res) {
 
   try {
     const { cliente_nombre, cliente_telefono, items } = validarEntrada(req.body);
+    // Cliente con sesión (verificado en el servidor) o null si compra como invitado
+    const user_id = await usuarioDeLaPeticion(req, supabase);
 
     // 1) Lee precios y stock reales desde la base de datos
     const ids = items.map((i) => i.producto_id);
@@ -144,6 +147,7 @@ export default async function handler(req, res) {
           metodo_pago: "spei",
           estado: "pendiente",
           total,
+          user_id,
         })
         .select("id, folio")
         .single();
