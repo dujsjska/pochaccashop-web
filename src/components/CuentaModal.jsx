@@ -314,38 +314,79 @@ function MisDatos() {
 }
 
 // ---------- Panel izquierdo decorativo (solo escritorio) ----------
+// Ícono minimalista de Pochacco en contorno blanco (junto al logo)
+function LogoPochacco({ className = "" }) {
+  return (
+    <svg viewBox="0 0 48 40" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
+      <path d="M12 12C6 11 2 15 3 21c1 4 5 5 8 3" />
+      <path d="M36 12c6-1 10 3 9 9-1 4-5 5-8 3" />
+      <path d="M12 16c0-6 5-10 12-10s12 4 12 10v8c0 7-5 11-12 11S12 31 12 24z" />
+      <circle cx="19" cy="22" r="1.4" fill="currentColor" />
+      <circle cx="29" cy="22" r="1.4" fill="currentColor" />
+      <path d="M22.5 26.5h3" />
+    </svg>
+  );
+}
+
+// Nubes sutiles, un tono más claro que el fondo, detrás de la mascota
+function NubesFondo() {
+  return (
+    <svg viewBox="0 0 400 260" className="pointer-events-none absolute bottom-0 left-0 z-0 w-full" aria-hidden="true">
+      <g fill="#142a50">
+        <path d="M-20 250c0-34 24-58 56-58 6-30 34-50 66-50 26 0 48 14 58 34 8-4 16-6 26-6 30 0 54 24 54 54v76H-20z" />
+        <path d="M200 260c0-28 20-48 46-48 4-24 26-42 54-42 22 0 40 12 48 28 6-3 14-5 22-5 26 0 46 20 46 46v61H200z" />
+      </g>
+      <g fill="#1a3560" opacity=".7">
+        <path d="M60 260c0-22 16-38 38-38 4-18 20-30 40-30 16 0 30 9 36 21 5-2 11-3 17-3 20 0 36 16 36 36v14H60z" />
+      </g>
+    </svg>
+  );
+}
+
 function PanelMarca({ conSesion }) {
   const [imgOk, setImgOk] = useState(true);
   return (
-    <aside className="relative hidden shrink-0 flex-col overflow-hidden text-white md:flex md:w-[42%]" style={{ background: AZUL }}>
-      <div className="relative z-10 flex flex-1 flex-col items-center px-8 pb-0 pt-12 pr-14 text-center">
-        <p className="text-3xl font-extrabold tracking-tight">Pochacca<span className="text-amber-400">Shop</span></p>
-        <span className="mt-4 h-1 w-16 rounded-full bg-amber-400" aria-hidden="true" />
+    <aside className="relative hidden shrink-0 overflow-hidden text-white md:block md:w-[44%]" style={{ background: AZUL }}>
+      <NubesFondo />
+
+      {/* Corazones y destellos en contorno, repartidos por el panel */}
+      <Heart size={28} strokeWidth={1.8} className="absolute left-[9%] top-[40%] z-10 text-white/80" aria-hidden="true" />
+      <Heart size={28} strokeWidth={1.8} className="absolute right-[24%] top-[47%] z-10 text-amber-400" aria-hidden="true" />
+      <Heart size={16} strokeWidth={1.8} className="absolute left-[44%] top-[56%] z-10 text-white/40" aria-hidden="true" />
+      <Sparkles size={28} strokeWidth={1.6} className="absolute bottom-[8%] left-[8%] z-10 text-white/80" aria-hidden="true" />
+      <Sparkles size={16} strokeWidth={1.6} className="absolute right-[30%] top-[33%] z-10 text-amber-400/80" aria-hidden="true" />
+      <Sparkles size={16} strokeWidth={1.6} className="absolute left-[30%] top-[62%] z-10 text-white/50" aria-hidden="true" />
+
+      {/* Encabezado */}
+      <div className="relative z-30 flex flex-col items-center px-8 pb-0 pt-12 pr-14 text-center lg:pr-20">
+        <p className="flex items-center justify-center gap-3 text-3xl font-extrabold tracking-tight">
+          <LogoPochacco className="h-9 w-auto" />
+          <span>Pochacca<span className="text-amber-400">Shop</span></span>
+        </p>
+        <span className="mt-4 h-[3px] w-14 rounded-full bg-amber-400" aria-hidden="true" />
         <h2 className="mt-8 text-2xl font-extrabold">{conSesion ? "¡Qué gusto verte!" : "¡Bienvenido de nuevo!"}</h2>
-        <p className="mt-3 max-w-xs text-base text-slate-200">
+        <p className="mt-3 max-w-xs text-base leading-relaxed text-slate-200">
           {conSesion
             ? "Revisa tus pedidos y mantén tus datos de envío al día para comprar más rápido."
             : "Inicia sesión para continuar y disfrutar de beneficios exclusivos."}
         </p>
-
-        <div className="relative mt-auto flex w-full flex-1 items-end justify-center pt-6">
-          <Heart size={30} className="absolute left-0 top-6 text-white/80" aria-hidden="true" />
-          <Heart size={30} className="absolute right-2 top-16 text-amber-400" aria-hidden="true" />
-          <Sparkles size={22} className="absolute left-1 bottom-16 text-white/80" aria-hidden="true" />
-          {imgOk ? (
-            <img src="/pochacco-login.png" alt="" className="relative max-h-80 w-auto object-contain" onError={() => setImgOk(false)} />
-          ) : (
-            <div className="mb-8 flex h-48 w-48 items-center justify-center rounded-3xl border-2 border-dashed border-white/25 text-white/40" aria-hidden="true">
-              <ShoppingBag size={56} />
-            </div>
-          )}
-        </div>
       </div>
 
-      {/* Curva dorada en el borde derecho: el relleno blanco se funde con la columna del formulario */}
-      <svg className="pointer-events-none absolute inset-y-0 right-0 z-0 h-full w-14 translate-x-px" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M100 0 L45 0 C20 25 70 45 50 66 C38 80 55 92 30 100 L100 100 Z" fill="#ffffff" />
-        <path d="M45 0 C20 25 70 45 50 66 C38 80 55 92 30 100" fill="none" stroke="#FDB813" strokeWidth="4" vectorEffect="non-scaling-stroke" />
+      {/* Mascota grande, anclada a la base del panel */}
+      {imgOk ? (
+        <img src="/pochacco-login.png" alt=""
+          className="pointer-events-none absolute bottom-0 left-0 z-10 w-[84%] max-w-[380px] translate-x-[6%] select-none object-contain object-bottom drop-shadow-[0_12px_18px_rgba(0,0,0,0.35)] lg:translate-x-[10%]"
+          draggable={false} onError={() => setImgOk(false)} />
+      ) : (
+        <div className="absolute bottom-10 left-1/2 z-10 flex h-48 w-48 -translate-x-1/2 items-center justify-center rounded-3xl border-2 border-dashed border-white/25 text-white/40" aria-hidden="true">
+          <ShoppingBag size={56} />
+        </div>
+      )}
+
+      {/* Curva divisoria en "S": relleno blanco que se funde con el formulario + borde dorado */}
+      <svg className="pointer-events-none absolute inset-y-0 -right-px z-20 h-full w-20 lg:w-28" viewBox="0 0 100 800" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M72 0 C92 110 92 220 58 330 C24 440 14 540 44 640 C60 705 52 760 30 800 L100 800 L100 0 Z" fill="#ffffff" />
+        <path d="M72 0 C92 110 92 220 58 330 C24 440 14 540 44 640 C60 705 52 760 30 800" fill="none" stroke="#FFC107" strokeWidth="3.5" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
       </svg>
     </aside>
   );
@@ -368,7 +409,7 @@ export default function CuentaModal({ cerrar }) {
   return (
     <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4" style={{ background: "rgba(15,23,42,.6)" }} onClick={cerrar}>
       <div role="dialog" aria-modal="true" aria-label="Mi cuenta"
-        className="relative flex w-full max-w-lg overflow-hidden rounded-t-3xl bg-white sm:rounded-3xl md:min-h-[min(640px,92vh)] md:max-w-4xl"
+        className="relative mx-auto flex w-full max-w-lg overflow-hidden rounded-t-3xl bg-white sm:rounded-3xl md:min-h-[min(680px,92vh)] md:max-w-4xl"
         style={{ maxHeight: "92vh" }} onClick={(e) => e.stopPropagation()}>
         <button className="absolute right-3 top-3 z-20 rounded-full bg-white p-2 text-slate-800 shadow focus:outline-none focus:ring-4 focus:ring-blue-300" aria-label="Cerrar" onClick={cerrar}><X size={20} /></button>
 
