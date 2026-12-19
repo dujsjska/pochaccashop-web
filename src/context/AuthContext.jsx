@@ -18,6 +18,7 @@ const MENSAJES = [
   [/rate limit|too many requests|over_email_send_rate_limit|over_request_rate_limit/i, "Demasiados intentos. Espera unos minutos e inténtalo de nuevo."],
   [/valid email|invalid email|email address .* is invalid/i, "Escribe un correo válido."],
   [/signups? (not allowed|(is )?disabled)/i, "El registro de cuentas está deshabilitado por ahora."],
+  [/provider is not enabled|unsupported provider/i, "El acceso con Google no está disponible por ahora."],
   [/failed to fetch|network|load failed/i, "No pudimos conectarnos. Revisa tu conexión e inténtalo de nuevo."],
 ];
 
@@ -82,6 +83,23 @@ export function AuthProvider({ children }) {
     return error ? { error: mensajeError(error) } : {};
   }, []);
 
+  // Inicio de sesión con Google. Si todo sale bien, el navegador redirige a Google y regresa a la tienda
+  // con la sesión ya creada (onAuthStateChange la recoge). Solo devuelve algo si hubo un error.
+  const iniciarConGoogle = useCallback(async () => {
+    if (!supabase) return { error: "La tienda no está configurada." };
+    try {
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: window.location.origin,
+        },
+      });
+      return error ? { error: mensajeError(error) } : {};
+    } catch (e) {
+      return { error: mensajeError(e) };
+    }
+  }, []);
+
   const cerrarSesion = useCallback(async () => {
     if (!supabase) return;
     await supabase.auth.signOut();
@@ -109,8 +127,8 @@ export function AuthProvider({ children }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, perfil, cargando, registrar, iniciarSesion, cerrarSesion, actualizarPerfil, getToken }),
-    [user, perfil, cargando, registrar, iniciarSesion, cerrarSesion, actualizarPerfil, getToken],
+    () => ({ user, perfil, cargando, registrar, iniciarSesion, iniciarConGoogle, cerrarSesion, actualizarPerfil, getToken }),
+    [user, perfil, cargando, registrar, iniciarSesion, iniciarConGoogle, cerrarSesion, actualizarPerfil, getToken],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
