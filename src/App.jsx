@@ -1,10 +1,11 @@
 import { useState, useEffect, useRef } from "react";
-import { X, Plus, Minus, Trash2, CheckCircle2, Truck, CreditCard, PackageCheck, RefreshCw, BadgePercent, ChevronLeft, ChevronRight, Copy, MessageCircle, Landmark, Clock, XCircle } from "lucide-react";
+import { X, Plus, Minus, Trash2, CheckCircle2, Truck, CreditCard, PackageCheck, RefreshCw, BadgePercent, ChevronLeft, ChevronRight, Copy, MessageCircle, Landmark, Clock, XCircle, ShoppingBag } from "lucide-react";
 import PromocionesSection, { pasaPromo, nombrePromo } from "./PromocionesSection";
 import { supabase, urlImagen } from "./lib/supabase";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import CuentaModal from "./components/CuentaModal";
 import HeaderBar from "./components/HeaderBar";
+import { Destello, Corazon, Huellita, FotoVacia } from "./components/Kawaii";
 
 // Cambia aquí las reglas de envío (deben coincidir con api/crear-pedido.js y api/crear-pago.js)
 const ENVIO_GRATIS = 1500;
@@ -102,16 +103,26 @@ const cantidadEnCarrito = (carrito, p) => Math.min(p.stock, Math.max(0, Math.flo
 // Stock disponible = stock total - lo que ya está en el carrito. Devuelve etiqueta y estado del botón.
 function infoStock(p, enCarrito) {
   const disp = Math.max(0, p.stock - enCarrito);
-  if (disp === 0) return { disp, agotado: true, texto: "Agotado", clase: "bg-slate-200 text-slate-600" };
-  if (disp > 5) return { disp, agotado: false, texto: "Disponible", clase: "bg-lime-100 text-lime-800" };
+  if (disp === 0) return { disp, agotado: true, texto: "Agotado", clase: "bg-slate-200 text-slate-600", punto: "bg-slate-400" };
+  if (disp > 5) return { disp, agotado: false, texto: "Disponible", clase: "bg-lime-100 text-lime-800", punto: "bg-lime-600" };
   const texto = disp === 1 ? "Última pieza" : enCarrito === 0 ? `Últimas ${disp} piezas` : `Quedan ${disp}`;
-  return { disp, agotado: false, texto, clase: "bg-amber-100 text-amber-800" };
+  return { disp, agotado: false, texto, clase: "bg-amber-100 text-amber-800", punto: "bg-amber-500" };
 }
 
-function Foto({ p, className }) {
+function Foto({ p, className, mostrarNombre = true, compacta = false }) {
   const [error, setError] = useState(false);
-  if (error || !p.foto) return <div className={`${className} flex items-center justify-center bg-blue-100 text-blue-800 text-center p-2 font-semibold`}>{p.nombre}</div>;
+  if (error || !p.foto) return <FotoVacia nombre={p.nombre} mostrarNombre={mostrarNombre} compacta={compacta} className={className} />;
   return <img src={p.foto} alt={p.nombre} loading="lazy" onError={() => setError(true)} className={`${className} object-contain bg-white`} />;
+}
+
+// Insignia de existencias: punto de color + texto (misma forma en todas las tarjetas)
+function InsigniaStock({ info }) {
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[0.7rem] font-bold leading-5 ${info.clase}`}>
+      <i className={`h-1.5 w-1.5 rounded-full ${info.punto}`} aria-hidden="true" />
+      {info.texto}
+    </span>
+  );
 }
 
 function ImagenTarjeta({ p, abrir, agotado }) {
@@ -127,11 +138,11 @@ function ImagenTarjeta({ p, abrir, agotado }) {
       onPointerEnter={(e) => { if (e.pointerType === "mouse" && multi) setI(1); }}
       onPointerLeave={() => setI(0)}
       aria-label={`Ver detalle de ${p.nombre}`}
-      className="relative block overflow-hidden bg-white"
+      className="relative block overflow-hidden bg-white focus:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-sky-300/60"
     >
       <div className={`relative aspect-square w-full transition duration-500 group-hover:scale-105 ${agotado ? "grayscale opacity-60" : ""}`}>
         {validas.length === 0 ? (
-          <div className="absolute inset-0 flex items-center justify-center bg-blue-100 p-2 text-center text-sm font-semibold text-blue-800">{p.nombre}</div>
+          <FotoVacia nombre={p.nombre} className="absolute inset-0" />
         ) : (
           validas.slice(0, 2).map((u, k) => (
             <img
@@ -145,11 +156,18 @@ function ImagenTarjeta({ p, abrir, agotado }) {
           ))
         )}
       </div>
-      {p.antes && <span className="absolute left-2 top-2 rounded-md bg-amber-400 px-2 py-1 text-xs font-extrabold">-{Math.round((1 - p.precio / p.antes) * 100)}%</span>}
-      {agotado && <span className="absolute right-2 top-2 rounded-md bg-slate-900 px-2 py-1 text-xs font-bold text-white">Agotado</span>}
+      {p.antes && (
+        <span
+          className="absolute left-2 top-2 rounded-full px-2.5 py-0.5 text-[0.7rem] font-extrabold leading-5 text-[#0B1B4A] shadow-sm"
+          style={{ background: "radial-gradient(circle at 35% 30%, #FFF3B0 0%, #FDE68A 55%, #FACC15 100%)" }}
+        >
+          -{Math.round((1 - p.precio / p.antes) * 100)}%
+        </span>
+      )}
+      {agotado && <span className="absolute right-2 top-2 rounded-full bg-[#0B1B4A] px-2.5 py-0.5 text-[0.7rem] font-bold leading-5 text-white shadow-sm">Agotado</span>}
       {multi && (
-        <span className="pointer-events-none absolute bottom-2 left-1/2 flex -translate-x-1/2 gap-1 rounded-full bg-slate-900/60 px-2 py-1">
-          {validas.slice(0, 5).map((_, k) => <i key={k} className={`h-1.5 w-1.5 rounded-full ${k === activa ? "bg-amber-400" : "bg-white/70"}`} />)}
+        <span className="pointer-events-none absolute bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-slate-900/35 px-1.5 py-1 backdrop-blur-sm">
+          {validas.slice(0, 5).map((_, k) => <i key={k} className={`h-1.5 rounded-full transition-all ${k === activa ? "w-3.5 bg-amber-300" : "w-1.5 bg-white/80"}`} />)}
         </span>
       )}
     </button>
@@ -257,7 +275,7 @@ function Galeria({ p }) {
           }}
         >
           {n === 0 ? (
-            <div className="absolute inset-0 flex items-center justify-center bg-blue-100 p-2 text-center font-semibold text-blue-800">{p.nombre}</div>
+            <FotoVacia nombre={p.nombre} className="absolute inset-0 text-sm" />
           ) : (
             validas.map((u, k) => (
               <img
@@ -474,6 +492,92 @@ function DatosContacto() {
   return (
     <div className="flex flex-wrap justify-center gap-3">
       {enlaces.map(([texto, url]) => <a key={url} href={url} target="_blank" rel="noreferrer" className="font-semibold underline">{texto}</a>)}
+    </div>
+  );
+}
+
+// Cantidad de columnas que deja la última fila lo más llena posible (evita una tarjeta huérfana)
+function columnasBalanceadas(n, max) {
+  if (n <= max) return Math.max(1, n);
+  let mejor = max;
+  let mejorPuntaje = -1;
+  for (let c = max; c >= Math.max(2, Math.ceil(max / 2)); c--) {
+    const puntaje = n % c === 0 ? 2 : (n % c) / c;
+    if (puntaje > mejorPuntaje) { mejor = c; mejorPuntaje = puntaje; }
+  }
+  return mejor;
+}
+
+// Píldoras de categoría: cápsula clara, sin barra gris; flechas discretas y bordes difuminados al haber más opciones
+function FiltroCategorias({ categorias, activa, elegir }) {
+  const riel = useRef(null);
+  const [borde, setBorde] = useState({ izq: false, der: false });
+
+  const medir = () => {
+    const el = riel.current;
+    if (!el) return;
+    const izq = el.scrollLeft > 4;
+    const der = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+    setBorde((b) => (b.izq === izq && b.der === der ? b : { izq, der }));
+  };
+
+  useEffect(() => {
+    medir();
+    const el = riel.current;
+    if (!el) return;
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(medir) : null;
+    ro?.observe(el);
+    window.addEventListener("resize", medir);
+    return () => { ro?.disconnect(); window.removeEventListener("resize", medir); };
+  }, [categorias.length]);
+
+  // Centra la píldora activa dentro de la barra, sin mover el scroll de la página
+  useEffect(() => {
+    const el = riel.current;
+    const b = el?.querySelector('[aria-pressed="true"]');
+    if (!el || !b) return;
+    el.scrollTo({ left: b.offsetLeft - (el.clientWidth - b.offsetWidth) / 2, behavior: "smooth" });
+  }, [activa]);
+
+  const mover = (d) => riel.current?.scrollBy({ left: d * riel.current.clientWidth * 0.7, behavior: "smooth" });
+  const flecha = "absolute top-1/2 z-10 hidden h-8 w-8 -translate-y-1/2 place-items-center rounded-full border border-slate-200 bg-white text-blue-900 shadow-sm transition hover:bg-amber-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60 sm:grid";
+
+  return (
+    <div className="relative mb-5">
+      <div className="rounded-full border border-slate-200/80 bg-white/70 p-1.5 shadow-[0_2px_10px_-6px_rgba(11,27,74,.25)] backdrop-blur">
+        <div ref={riel} onScroll={medir} role="group" aria-label="Filtrar por categoría" className="sin-barra relative flex gap-1.5 overflow-x-auto px-0.5">
+          {categorias.map((c) => {
+            const on = activa === c;
+            return (
+              <button
+                key={c}
+                type="button"
+                onClick={() => elegir(c)}
+                aria-pressed={on}
+                className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-4 py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60 ${
+                  on ? "border-transparent text-white shadow-md" : "border-slate-200 bg-white text-slate-700 hover:border-sky-300 hover:bg-sky-50 hover:text-blue-900"
+                }`}
+                style={on ? { background: "radial-gradient(120% 160% at 0% 0%, #12275f 0%, #0B1B4A 55%, #08143a 100%)", boxShadow: "0 6px 14px -6px rgba(8,20,58,.55), inset 0 1px 0 rgba(255,255,255,.12)" } : undefined}
+              >
+                {on && <i className="h-1.5 w-1.5 rounded-full bg-amber-300" aria-hidden="true" />}
+                {c}
+              </button>
+            );
+          })}
+        </div>
+      </div>
+      {borde.izq && (
+        <>
+          <span aria-hidden="true" className="pointer-events-none absolute inset-y-1.5 left-1.5 w-12 rounded-l-full bg-gradient-to-r from-white via-white/90 to-transparent" />
+          <button type="button" aria-label="Ver categorías anteriores" onClick={() => mover(-1)} className={`${flecha} left-2`}><ChevronLeft size={18} /></button>
+        </>
+      )}
+      {borde.der && (
+        <>
+          <span aria-hidden="true" className="pointer-events-none absolute inset-y-1.5 right-1.5 w-12 rounded-r-full bg-gradient-to-l from-white via-white/90 to-transparent" />
+          <button type="button" aria-label="Ver más categorías" onClick={() => mover(1)} className={`${flecha} right-2`}><ChevronRight size={18} /></button>
+        </>
+      )}
     </div>
   );
 }
@@ -731,15 +835,38 @@ function Tienda() {
       <PromocionesSection productos={productos} activa={promo} onElegir={elegirPromo} subtotal={subtotal} envioGratis={ENVIO_GRATIS} />
 
       {destacadas.length > 0 && (
-        <section className="mx-auto max-w-7xl px-4 pt-8">
-          <h2 className="mb-4 text-center text-xl font-extrabold">Compra por categoría</h2>
-          <div className="flex flex-wrap justify-center gap-3">
+        <section className="mx-auto max-w-7xl px-4 pt-10">
+          <h2 className="pocha-marca mb-5 text-center text-2xl font-extrabold text-[#0B1B4A]">
+            <span className="relative inline-block px-7">
+              Compra por categoría
+              <Destello size={12} color="#93C5FD" className="pocha-brillo absolute left-0 top-0" />
+              <Destello size={10} color="#FDE68A" className="pocha-brillo absolute bottom-0 right-1" />
+            </span>
+          </h2>
+          <div
+            className="cat-grid"
+            style={{
+              "--c-base": columnasBalanceadas(destacadas.length, 2),
+              "--c-sm": columnasBalanceadas(destacadas.length, 3),
+              "--c-lg": columnasBalanceadas(destacadas.length, 5),
+            }}
+          >
             {destacadas.map(({ c, p }) => (
-              <button key={c} onClick={() => elegirCategoria(c)} className="group w-36 sm:w-52">
-                <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
-                  <Foto key={p.foto} p={p} className="aspect-square w-full text-sm transition duration-500 group-hover:scale-105" />
+              <button
+                key={c}
+                onClick={() => elegirCategoria(c)}
+                className="group relative rounded-[26px] text-center focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60"
+              >
+                <div className="relative overflow-hidden rounded-[26px] border border-slate-200/80 bg-white p-2 shadow-[0_1px_2px_rgba(15,23,42,.04),0_8px_18px_-12px_rgba(30,64,175,.22)] transition duration-300 group-hover:-translate-y-1 group-hover:border-sky-200 group-hover:shadow-[0_16px_30px_-14px_rgba(11,27,74,.35)]">
+                  <div className="overflow-hidden rounded-[19px] bg-slate-50">
+                    <Foto key={p.foto} p={p} mostrarNombre={false} className="aspect-square w-full transition duration-500 group-hover:scale-105" />
+                  </div>
+                  <span className="mb-1 mt-2.5 flex items-center justify-center gap-1 px-1 text-sm font-extrabold text-[#0B1B4A] transition group-hover:text-blue-800 sm:text-base">
+                    <span className="truncate">{c}</span>
+                    <ChevronRight size={16} aria-hidden="true" className="shrink-0 -translate-x-1 opacity-0 transition group-hover:translate-x-0 group-hover:opacity-100" />
+                  </span>
+                  <Destello size={10} color="#FDE68A" className="pocha-brillo absolute right-3.5 top-3.5 opacity-0 transition group-hover:opacity-100" />
                 </div>
-                <span className="mt-2 block text-lg font-extrabold group-hover:text-blue-800">{c}</span>
               </button>
             ))}
           </div>
@@ -747,24 +874,36 @@ function Tienda() {
       )}
 
       <main ref={catalogo} className="mx-auto max-w-7xl scroll-mt-44 px-4 py-8 sm:scroll-mt-32">
-        <div className="flex gap-2 overflow-x-auto pb-3">
-          {categorias.map((c) => (
-            <button key={c} onClick={() => setCategoria(c)} aria-pressed={categoria === c}
-              className={`whitespace-nowrap rounded-full px-5 py-2 text-sm font-semibold transition ${categoria === c ? "bg-blue-800 text-white shadow" : "border border-slate-200 bg-white text-slate-700 hover:border-blue-800"}`}>{c}</button>
-          ))}
-        </div>
+        <FiltroCategorias categorias={categorias} activa={categoria} elegir={setCategoria} />
         {promo && (
-          <div className="mb-4 flex flex-wrap items-center gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-sm">
-            <BadgePercent size={18} className="text-amber-700" />
-            <span>Promoción: <b>{nombrePromo(promo)}</b> · {visibles.length} {visibles.length === 1 ? "producto" : "productos"}</span>
-            <button onClick={() => setPromo(null)} className="ml-auto flex items-center gap-1 font-semibold text-blue-800 underline"><X size={16} />Quitar filtro</button>
+          <div className="relative mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 overflow-hidden rounded-[28px] border border-amber-300/70 bg-gradient-to-r from-amber-50 via-white to-amber-50 px-3 py-2.5 shadow-[0_6px_18px_-10px_rgba(217,119,6,.45)] sm:rounded-full sm:px-4">
+            <span
+              className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[#0B1B4A]"
+              style={{ background: "radial-gradient(circle at 35% 30%, #FFF3B0 0%, #FDE68A 55%, #FACC15 100%)", boxShadow: "0 2px 8px rgba(250,204,21,.45), inset 0 -2px 4px rgba(217,119,6,.25)" }}
+              aria-hidden="true"
+            >
+              <BadgePercent size={18} />
+            </span>
+            <p className="min-w-0 flex-1 text-sm leading-tight text-slate-700">
+              <span className="block text-[0.7rem] font-bold uppercase tracking-wider text-amber-700">Promoción:</span>
+              <b className="font-extrabold text-[#0B1B4A]">{nombrePromo(promo)}</b>
+              <span className="text-slate-500"> · {visibles.length} {visibles.length === 1 ? "producto" : "productos"}</span>
+            </p>
+            <button
+              onClick={() => setPromo(null)}
+              className="ml-auto inline-flex items-center gap-1 rounded-full border border-blue-900/15 bg-white px-3 py-1.5 text-xs font-bold text-blue-900 transition hover:border-blue-800 hover:bg-blue-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-300/60"
+            >
+              <X size={14} />Quitar filtro
+            </button>
+            <Destello size={10} color="#FDE68A" className="pocha-brillo absolute right-24 top-1.5 hidden sm:block" />
           </div>
         )}
         <div className="mb-4 flex items-center justify-between gap-3">
-          <h2 className="text-lg font-extrabold">{categoria === "Todos" ? "Catálogo" : categoria}
-            {estado === "listo" && <span className="ml-2 text-sm font-medium text-slate-500">{visibles.length} productos</span>}
+          <h2 className="pocha-marca flex flex-wrap items-center gap-x-2 text-xl font-extrabold text-[#0B1B4A]">
+            {categoria === "Todos" ? "Catálogo" : categoria}
+            {estado === "listo" && <span className="rounded-full bg-sky-100 px-2.5 py-0.5 font-sans text-xs font-bold text-blue-900">{visibles.length} productos</span>}
           </h2>
-          <select value={orden} onChange={(e) => setOrden(e.target.value)} aria-label="Ordenar productos" className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm">
+          <select value={orden} onChange={(e) => setOrden(e.target.value)} aria-label="Ordenar productos" className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:border-sky-300 focus:outline-none focus:ring-4 focus:ring-amber-300/60">
             <option value="destacados">Destacados</option>
             <option value="menor">Menor precio</option>
             <option value="mayor">Mayor precio</option>
@@ -793,22 +932,34 @@ function Tienda() {
             {visibles.map((p) => {
               const info = infoStock(p, cantidadEnCarrito(carrito, p));
               return (
-              <article key={p.id} className="group flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white transition hover:shadow-xl">
+              <article key={p.id} className="group relative flex flex-col overflow-hidden rounded-[22px] border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,.04),0_8px_18px_-12px_rgba(30,64,175,.2)] transition duration-300 hover:-translate-y-1 hover:border-sky-200 hover:shadow-[0_16px_32px_-14px_rgba(11,27,74,.33)]">
                 <ImagenTarjeta p={p} abrir={() => setVista(p)} agotado={info.agotado} />
-                <div className="flex flex-1 flex-col border-t border-slate-100 p-3">
-                  <p className="text-xs font-semibold text-blue-700">{p.categoria}</p>
-                  <span className={`mt-1 self-start rounded-full px-2 py-0.5 text-xs font-semibold ${info.clase}`}>
-                    {info.texto}
-                  </span>
-                  <button onClick={() => setVista(p)} className="text-left">
-                    <h3 className="mt-1 line-clamp-2 min-h-10 text-sm font-semibold leading-5">{p.nombre}</h3>
+                <div className="flex flex-1 flex-col border-t border-slate-100 p-3 sm:p-3.5">
+                  <p className="flex items-center gap-1 text-[0.7rem] font-bold uppercase tracking-wide text-blue-700">
+                    <Huellita size={11} className="shrink-0" />
+                    <span className="truncate">{p.categoria}</span>
+                  </p>
+                  <div className="mt-1.5"><InsigniaStock info={info} /></div>
+                  <button onClick={() => setVista(p)} className="mt-1.5 rounded-md text-left focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60">
+                    <h3 title={p.nombre} className="line-clamp-2 min-h-10 text-sm font-semibold leading-5 text-slate-900 transition group-hover:text-blue-900">{p.nombre}</h3>
                   </button>
-                  <div className="mt-2 mb-3">
-                    <s className="block h-4 text-xs text-slate-400">{p.antes ? mxn(p.antes) : ""}</s>
-                    <span className="text-xl font-extrabold sm:text-2xl">{mxn(p.precio)}</span>
-                    {p.antes && <p className="text-xs font-semibold text-green-700">Ahorras {mxn(p.antes - p.precio)}</p>}
+                  <div className="mb-3 mt-2">
+                    <s className="block h-4 text-xs leading-4 text-slate-400">{p.antes ? mxn(p.antes) : ""}</s>
+                    <span className="block text-xl font-extrabold leading-7 text-[#0B1B4A] sm:text-2xl">{mxn(p.precio)}</span>
+                    <p className="flex h-4 items-center gap-1 text-xs font-semibold leading-4 text-green-700">
+                      {p.antes && <><Corazon size={10} />Ahorras {mxn(p.antes - p.precio)}</>}
+                    </p>
                   </div>
-                  <button onClick={() => agregar(p)} disabled={info.agotado} className={`${btn} mt-auto w-full text-xs sm:text-sm`} style={{ padding: "10px 6px" }}>
+                  <button
+                    onClick={() => agregar(p)}
+                    disabled={info.agotado}
+                    className={`mt-auto inline-flex w-full items-center justify-center gap-1.5 rounded-full px-3 py-2.5 text-xs font-extrabold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-300/70 sm:text-sm ${
+                      info.agotado
+                        ? "cursor-not-allowed bg-slate-200 text-slate-500"
+                        : "bg-gradient-to-b from-amber-300 to-amber-400 text-[#0B1B4A] shadow-[0_4px_10px_-4px_rgba(217,119,6,.6),inset_0_1px_0_rgba(255,255,255,.55)] hover:from-amber-200 hover:to-amber-300 active:translate-y-px"
+                    }`}
+                  >
+                    {!info.agotado && <ShoppingBag size={16} aria-hidden="true" className="shrink-0" />}
                     {info.agotado ? "Agotado" : "Agregar al carrito"}
                   </button>
                 </div>
@@ -898,7 +1049,7 @@ function Tienda() {
                   )}
                   {items.map((p) => (
                     <div key={p.id} className="flex gap-3 rounded-2xl border border-slate-200 bg-white p-3">
-                      <Foto p={p} className="h-20 w-20 flex-shrink-0 overflow-hidden rounded-lg text-xs" />
+                      <Foto p={p} compacta className="h-20 w-20 flex-shrink-0 overflow-hidden rounded-lg text-xs" />
                       <div className="flex-1">
                         <p className="line-clamp-2 text-sm font-semibold">{p.nombre}</p>
                         <p className="mb-2 font-extrabold">{mxn(p.precio * p.cantidad)}</p>

@@ -1,1 +1,28 @@
 @import "tailwindcss";
+
+/* ---------- Detalles compartidos con el HeaderBar ---------- */
+@keyframes pocha-brillo { 0%,100% { opacity: .35; transform: scale(.8) } 50% { opacity: 1; transform: scale(1.1) } }
+.pocha-brillo { animation: pocha-brillo 2.8s ease-in-out infinite }
+@media (prefers-reduced-motion: reduce) { .pocha-brillo { animation: none } }
+.pocha-marca { font-family: 'Baloo 2', 'Plus Jakarta Sans', system-ui, sans-serif }
+
+/* Barra de píldoras: sin barra de desplazamiento gris (se usan flechas y deslizar) */
+.sin-barra { scrollbar-width: none; -ms-overflow-style: none }
+.sin-barra::-webkit-scrollbar { display: none }
+
+/* "Compra por categoría": filas balanceadas (sin tarjeta huérfana).
+   Las columnas por breakpoint las calcula App.jsx en --c-base / --c-sm / --c-lg. */
+.cat-grid {
+  --g: .75rem;
+  --w: 13rem;
+  --c: var(--c-base, 2);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--g);
+  margin-inline: auto;
+  max-width: calc(var(--c) * var(--w) + (var(--c) - 1) * var(--g));
+}
+.cat-grid > * { flex: 0 0 calc((100% - (var(--c) - 1) * var(--g)) / var(--c) - .02px); min-width: 0 }
+@media (min-width: 640px)  { .cat-grid { --g: 1rem;    --c: var(--c-sm, 3) } }
+@media (min-width: 1024px) { .cat-grid { --g: 1.25rem; --c: var(--c-lg, 5) } }
