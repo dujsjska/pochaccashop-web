@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef } from "react";
-import { Search, ShoppingBag, X, Plus, Minus, Trash2, CheckCircle2, Truck, User, CreditCard, PackageCheck, RefreshCw, BadgePercent, ChevronLeft, ChevronRight, Copy, MessageCircle, Landmark, Clock, XCircle } from "lucide-react";
+import { X, Plus, Minus, Trash2, CheckCircle2, Truck, CreditCard, PackageCheck, RefreshCw, BadgePercent, ChevronLeft, ChevronRight, Copy, MessageCircle, Landmark, Clock, XCircle } from "lucide-react";
 import PromocionesSection, { pasaPromo, nombrePromo } from "./PromocionesSection";
 import { supabase, urlImagen } from "./lib/supabase";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import CuentaModal from "./components/CuentaModal";
+import HeaderBar from "./components/HeaderBar";
 
 // Cambia aquí las reglas de envío (deben coincidir con api/crear-pedido.js y api/crear-pago.js)
 const ENVIO_GRATIS = 1500;
@@ -584,30 +585,17 @@ function Tienda() {
         Envíos a todo México • <span className="text-amber-300">+10,000 ventas nos respaldan</span> • Compra 100% segura
       </div>
 
-      <header className="sticky top-0 z-30 bg-blue-900 shadow-md">
-        <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3 px-4 py-3">
-          <button onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })} className="text-2xl font-extrabold tracking-tight text-white">
-            Pochacca<span className="text-amber-400">Shop</span>
-          </button>
-          <div className="relative order-3 w-full sm:order-none sm:mx-6 sm:w-auto sm:flex-1">
-            <input type="search" value={busqueda} onChange={(e) => setBusqueda(e.target.value)} aria-label="Buscar productos" placeholder="¿Qué estás buscando?"
-              className="w-full rounded-full bg-white py-3 pl-5 pr-12 text-sm focus:outline-none focus:ring-4 focus:ring-amber-400" />
-            <Search size={20} className="pointer-events-none absolute right-4 top-3 text-blue-900" />
-          </div>
-          <button onClick={() => setCuentaAbierta(true)} aria-label={user ? "Mi cuenta y mis pedidos" : "Iniciar sesión o crear cuenta"} className="ml-auto flex items-center gap-2 rounded-full p-3 text-sm font-semibold text-white hover:bg-blue-800">
-            <User size={20} /><span className="hidden lg:inline">{user ? `Hola, ${(perfil?.nombre || user.email || "").split(/[\s@]/)[0]}` : "Iniciar sesión / Mi cuenta"}</span>
-          </button>
-          <button onClick={() => setAbierto(true)} aria-label={`Abrir carrito, ${piezas} artículos`} className="relative rounded-full p-3 text-white hover:bg-blue-800">
-            <ShoppingBag />
-            {piezas > 0 && <span className="absolute right-0 top-0 min-w-5 rounded-full bg-amber-400 px-1.5 py-0.5 text-center text-xs font-extrabold text-slate-900 ring-2 ring-blue-900">{piezas}</span>}
-          </button>
-        </div>
-        <nav aria-label="Principal" className="border-t border-blue-800 bg-white">
-          <div className="mx-auto flex max-w-7xl justify-center gap-8 px-4">
-            {menu.map(([t, accion]) => <button key={t} onClick={accion} className="border-b-2 border-transparent py-2 text-xs font-bold uppercase tracking-wide text-slate-700 hover:border-blue-800 hover:text-blue-800">{t}</button>)}
-          </div>
-        </nav>
-      </header>
+      <HeaderBar
+        user={user}
+        perfil={perfil}
+        piezas={piezas}
+        busqueda={busqueda}
+        setBusqueda={setBusqueda}
+        onCuenta={() => setCuentaAbierta(true)}
+        onCarrito={() => setAbierto(true)}
+        onInicio={irInicio}
+        menu={menu}
+      />
 
       {avisoPago && <AvisoPago aviso={avisoPago} cerrar={() => setAvisoPago(null)} />}
 
