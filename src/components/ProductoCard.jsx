@@ -1,0 +1,103 @@
+import { useState } from "react";
+import { ShoppingBag } from "lucide-react";
+import { Corazon, Huellita, FotoVacia } from "./Kawaii";
+import { mxn } from "../config/tienda";
+import { infoStock } from "../hooks/useProductos";
+
+// Insignia de existencias: punto de color + texto (misma forma en todas las tarjetas)
+export function InsigniaStock({ info }) {
+  return (
+    <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[0.7rem] font-bold leading-5 ${info.clase}`}>
+      <i className={`h-1.5 w-1.5 rounded-full ${info.punto}`} aria-hidden="true" />
+      {info.texto}
+    </span>
+  );
+}
+
+export function ImagenTarjeta({ p, abrir, agotado }) {
+  const [rotas, setRotas] = useState({});
+  const [i, setI] = useState(0);
+  const validas = (p.imagenes || []).filter((u) => !rotas[u]);
+  const multi = validas.length > 1;
+  const activa = Math.min(i, Math.max(0, validas.length - 1));
+
+  return (
+    <button
+      onClick={abrir}
+      onPointerEnter={(e) => { if (e.pointerType === "mouse" && multi) setI(1); }}
+      onPointerLeave={() => setI(0)}
+      aria-label={`Ver detalle de ${p.nombre}`}
+      className="relative block overflow-hidden bg-white focus:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-sky-300/60"
+    >
+      <div className={`relative aspect-square w-full transition duration-500 group-hover:scale-105 ${agotado ? "grayscale opacity-60" : ""}`}>
+        {validas.length === 0 ? (
+          <FotoVacia nombre={p.nombre} className="absolute inset-0" />
+        ) : (
+          validas.slice(0, 2).map((u, k) => (
+            <img
+              key={u}
+              src={u}
+              alt={k === 0 ? p.nombre : ""}
+              loading="lazy"
+              onError={() => setRotas((r) => ({ ...r, [u]: true }))}
+              className={`absolute inset-0 h-full w-full bg-white object-contain transition-opacity duration-300 ${k === activa ? "opacity-100" : "opacity-0"}`}
+            />
+          ))
+        )}
+      </div>
+      {p.antes && (
+        <span
+          className="absolute left-2 top-2 rounded-full px-2.5 py-0.5 text-[0.7rem] font-extrabold leading-5 text-[#0B1B4A] shadow-sm"
+          style={{ background: "radial-gradient(circle at 35% 30%, #FFF3B0 0%, #FDE68A 55%, #FACC15 100%)" }}
+        >
+          -{Math.round((1 - p.precio / p.antes) * 100)}%
+        </span>
+      )}
+      {agotado && <span className="absolute right-2 top-2 rounded-full bg-[#0B1B4A] px-2.5 py-0.5 text-[0.7rem] font-bold leading-5 text-white shadow-sm">Agotado</span>}
+      {multi && (
+        <span className="pointer-events-none absolute bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-slate-900/35 px-1.5 py-1 backdrop-blur-sm">
+          {validas.slice(0, 5).map((_, k) => <i key={k} className={`h-1.5 rounded-full transition-all ${k === activa ? "w-3.5 bg-amber-300" : "w-1.5 bg-white/80"}`} />)}
+        </span>
+      )}
+    </button>
+  );
+}
+
+// Tarjeta del catálogo. `enCarrito` = unidades de este producto ya en el carrito.
+export default function ProductoCard({ p, enCarrito, onVista, onAgregar }) {
+  const info = infoStock(p, enCarrito);
+  return (
+    <article className="group relative flex flex-col overflow-hidden rounded-[22px] border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,.04),0_8px_18px_-12px_rgba(30,64,175,.2)] transition duration-300 hover:-translate-y-1 hover:border-sky-200 hover:shadow-[0_16px_32px_-14px_rgba(11,27,74,.33)]">
+      <ImagenTarjeta p={p} abrir={() => onVista(p)} agotado={info.agotado} />
+      <div className="flex flex-1 flex-col border-t border-slate-100 p-3 sm:p-3.5">
+        <p className="flex items-center gap-1 text-[0.7rem] font-bold uppercase tracking-wide text-blue-700">
+          <Huellita size={11} className="shrink-0" />
+          <span className="truncate">{p.categoria}</span>
+        </p>
+        <div className="mt-1.5"><InsigniaStock info={info} /></div>
+        <button onClick={() => onVista(p)} className="mt-1.5 rounded-md text-left focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60">
+          <h3 title={p.nombre} className="line-clamp-2 min-h-10 text-sm font-semibold leading-5 text-slate-900 transition group-hover:text-blue-900">{p.nombre}</h3>
+        </button>
+        <div className="mb-3 mt-2">
+          <s className="block h-4 text-xs leading-4 text-slate-400">{p.antes ? mxn(p.antes) : ""}</s>
+          <span className="block text-xl font-extrabold leading-7 text-[#0B1B4A] sm:text-2xl">{mxn(p.precio)}</span>
+          <p className="flex h-4 items-center gap-1 text-xs font-semibold leading-4 text-green-700">
+            {p.antes && <><Corazon size={10} />Ahorras {mxn(p.antes - p.precio)}</>}
+          </p>
+        </div>
+        <button
+          onClick={() => onAgregar(p)}
+          disabled={info.agotado}
+          className={`mt-auto inline-flex w-full items-center justify-center gap-1.5 rounded-full px-3 py-2.5 text-xs font-extrabold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-300/70 sm:text-sm ${
+            info.agotado
+              ? "cursor-not-allowed bg-slate-200 text-slate-500"
+              : "bg-gradient-to-b from-amber-300 to-amber-400 text-[#0B1B4A] shadow-[0_4px_10px_-4px_rgba(217,119,6,.6),inset_0_1px_0_rgba(255,255,255,.55)] hover:from-amber-200 hover:to-amber-300 active:translate-y-px"
+          }`}
+        >
+          {!info.agotado && <ShoppingBag size={16} aria-hidden="true" className="shrink-0" />}
+          {info.agotado ? "Agotado" : "Agregar al carrito"}
+        </button>
+      </div>
+    </article>
+  );
+}
