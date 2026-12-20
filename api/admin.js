@@ -2,6 +2,7 @@
 // Todas las peticiones son POST con JSON { action, ...datos } y el header x-admin-password.
 import { createClient } from "@supabase/supabase-js";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
+import { enviarCorreo, plantillaPagoConfirmado, correoDeUsuario, normalizarCorreo } from "./_correo.js";
 
 const BUCKET = "productos-fotos";
 const ESTADOS = ["pendiente", "pagado", "enviado", "entregado", "cancelado"];
@@ -46,6 +47,68 @@ async function resolverCategoria(sb, nombre) {
   if (existente) return existente.id;
   const nueva = datos(await sb.from("categorias").insert({ nombre: limpio, slug: slug(limpio) }).select("id").single());
   return nueva.id;
+}
+
+/**
+ * Correo de "Pago confirmado" al cliente. Best effort: NUNCA lanza.
+ * Si falta correo, partidas o falla Resend, solo se registra en consola; el estado y el stock ya quedaron guardados.
+ * Devuelve { enviado, motivo? } (informativo; el panel puede ignorarlo).
+ */
+async function enviarCorreoPagoConfirmado(sb, pedido) {
+  try {
+    const folio = String(pedido.folio ?? pedido.id);
+
+    // 1) Destinatario: correo guardado en el pedido (si la tabla lo tiene) o, en su defecto, el de la cuenta del cliente.
+    let destino = null;
+    for (const campo of ["correo", "email", "cliente_email", "cliente_correo"]) {
+      destino = normalizarCorreo(pedido[campo]);
+      if (destino) break;
+    }
+    if (!destino && pedido.user_id) destino = await correoDeUsuario(sb, pedido.user_id);
+    if (!destino) {
+      console.error(`[admin] pedido ${folio}: sin correo válido, no se envió confirmación de pago`);
+      return { enviado: false, motivo: "sin_correo" };
+    }
+
+    // 2) Partidas reales del pedido + nombres de producto
+    const filas = datos(await sb.from("pedido_items").select("producto_id, cantidad, precio_unitario").eq("pedido_id", pedido.id)) || [];
+    if (!filas.length) {
+      console.error(`[admin] pedido ${folio}: sin partidas en pedido_items, no se envió confirmación de pago`);
+      return { enviado: false, motivo: "sin_partidas" };
+    }
+    const prodIds = [...new Set(filas.map((i) => i.producto_id).filter(Boolean))];
+    const nombres = {};
+    for (const lote of lotes(prodIds, LOTE)) {
+      for (const p of datos(await sb.from("productos").select("id, nombre").in("id", lote)) || []) nombres[p.id] = p.nombre;
+    }
+    const items = filas.map((i) => ({
+      nombre: nombres[i.producto_id] || "Producto",
+      cantidad: Number(i.cantidad) || 0,
+      precio_unitario: Number(i.precio_unitario) || 0,
+    }));
+
+    // 3) Importes: subtotal de las partidas; total/envío del pedido si existen, si no se derivan
+    const subtotal = items.reduce((s, i) => s + i.precio_unitario * i.cantidad, 0);
+    const totalPedido = pedido.total != null ? num(pedido.total) : 0;
+    // Acota el subtotal al total del pedido para que redondeos nunca produzcan un envío negativo o un desglose que no cuadre
+    const subtotalAcotado = totalPedido > 0 ? Math.min(subtotal, totalPedido) : subtotal;
+    const envio = pedido.envio != null ? Math.max(0, num(pedido.envio)) : totalPedido > 0 ? Math.max(0, totalPedido - subtotalAcotado) : 0;
+    const total = totalPedido > 0 ? totalPedido : subtotalAcotado + envio;
+
+    const nombre = pedido.nombre ?? pedido.cliente_nombre ?? "";
+    const { subject, html, text } = plantillaPagoConfirmado({ folio, nombre, items, subtotal: subtotalAcotado, envio, total });
+
+    // 4) Envío con await (Vercel congela la función al responder) e idempotencia por folio
+    const r = await enviarCorreo({ to: destino, subject, html, text, idempotencyKey: `pago-${folio}` });
+    if (!r.ok) {
+      console.error(`[admin] pedido ${folio}: no se pudo enviar la confirmación de pago: ${r.error}`);
+      return { enviado: false, motivo: "fallo_envio" };
+    }
+    return { enviado: true };
+  } catch (e) {
+    console.error("[admin] error preparando el correo de pago confirmado", e?.message ?? e);
+    return { enviado: false, motivo: "error" };
+  }
 }
 
 const acciones = {
@@ -111,7 +174,15 @@ const acciones = {
         ajustes.push({ producto_id: productoId, antes, despues });
       }
     }
-    return { pedido, stock_descontado: ajustes.length > 0, ajustes };
+
+    // Correo de pago confirmado: solo si este request fue el que realmente cambió el estado a "pagado"
+    // (el update condicionado de arriba garantiza que un doble clic no llegue hasta aquí dos veces).
+    let correo = { enviado: false, motivo: "no_aplica" };
+    if (b.estado === "pagado" && actual.estado !== "pagado") {
+      correo = await enviarCorreoPagoConfirmado(sb, pedido);
+    }
+
+    return { pedido, stock_descontado: ajustes.length > 0, ajustes, correo };
   },
 
   async listar_productos(sb) {

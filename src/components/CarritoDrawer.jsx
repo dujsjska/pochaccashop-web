@@ -176,6 +176,8 @@ export function useCheckout({ user, perfil, getToken, items, setCarrito, recarga
     if (nombre.length < 3) return setErrorPedido("Escribe tu nombre completo.");
     if (telefono.length !== 10) return setErrorPedido("El teléfono debe tener 10 dígitos.");
     if (esMP && !CORREO_VALIDO.test(correo)) return setErrorPedido("Escribe un correo válido para tu pago con Mercado Pago.");
+    // En SPEI el correo es opcional, pero si lo escribe debe ser válido para poder enviarle los datos de transferencia
+    if (!esMP && correo && !CORREO_VALIDO.test(correo)) return setErrorPedido("El correo no es válido. Corrígelo o déjalo vacío.");
 
     setEnviando(true);
     setErrorPedido("");
@@ -188,7 +190,7 @@ export function useCheckout({ user, perfil, getToken, items, setCarrito, recarga
         body: JSON.stringify({
           cliente_nombre: nombre,
           cliente_telefono: telefono,
-          ...(esMP ? { cliente_correo: correo } : { metodo_pago: "spei" }),
+          ...(esMP ? { cliente_correo: correo } : { metodo_pago: "spei", ...(correo ? { cliente_correo: correo } : {}) }),
           items: items.map((p) => ({ producto_id: p.id, cantidad: p.cantidad })),
         }),
       });
@@ -335,24 +337,22 @@ export default function CarritoDrawer({
                     disabled={enviando}
                     onChange={(e) => { setCliente({ ...cliente, telefono: e.target.value.replace(/\D/g, "").slice(0, 10) }); setErrorPedido(""); }}
                   />
-                  {esMP && (
-                    <input
-                      className={campo}
-                      placeholder="Correo electrónico"
-                      aria-label="Correo electrónico"
-                      type="email"
-                      inputMode="email"
-                      autoComplete="email"
-                      value={cliente.correo}
-                      disabled={enviando}
-                      onChange={(e) => { setCliente({ ...cliente, correo: e.target.value }); setErrorPedido(""); }}
-                    />
-                  )}
+                  <input
+                    className={campo}
+                    placeholder={esMP ? "Correo electrónico" : "Correo electrónico (opcional)"}
+                    aria-label="Correo electrónico"
+                    type="email"
+                    inputMode="email"
+                    autoComplete="email"
+                    value={cliente.correo}
+                    disabled={enviando}
+                    onChange={(e) => { setCliente({ ...cliente, correo: e.target.value }); setErrorPedido(""); }}
+                  />
                 </div>
                 <p className="text-xs text-slate-500">
                   {esMP
                     ? "Pagas con tarjeta o en efectivo en OXXO en el sitio seguro de Mercado Pago. Al confirmar te redirigimos para completar el pago."
-                    : "Pagas por Transferencia SPEI. Al confirmar te mostramos los datos para pagar."}
+                    : "Pagas por Transferencia SPEI. Al confirmar te mostramos los datos para pagar y, si dejas tu correo, también te los enviamos por email."}
                 </p>
                 {errorPedido && <p role="alert" className="text-sm text-red-600">{errorPedido}</p>}
                 <button className={`${btn} w-full`} onClick={confirmarPedido} disabled={enviando} aria-busy={enviando}>
