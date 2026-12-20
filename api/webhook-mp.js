@@ -1,12 +1,18 @@
 // api/webhook-mp.js — Vercel Serverless Function (ESM)
 // Recibe las notificaciones Webhook de Mercado Pago (evento `order`, y `payment` por compatibilidad),
 // consulta el estado REAL en la API de Mercado Pago y, si está aprobado, marca el pedido como
-// 'pagado', guarda la referencia de pago y descuenta el stock.
+// 'pagado', guarda la referencia de pago, descuenta el stock y envía el correo de pago confirmado.
 //
 // Seguridad: no se confía en nada del cuerpo de la notificación excepto el ID. El estado, la
 // referencia externa y el monto se leen con GET usando MP_ACCESS_TOKEN, y el monto debe coincidir
 // con el total del pedido en Supabase.
 import { createClient } from "@supabase/supabase-js";
+import {
+  enviarCorreo,
+  plantillaPagoConfirmado,
+  normalizarCorreo,
+  correoDeUsuario,
+} from "./_correo.js";
 
 const MP_API = "https://api.mercadopago.com";
 const FOLIO = /^PS-[A-Z0-9]{5}$/;
@@ -18,6 +24,7 @@ const APROBADOS = new Set(["approved", "processed", "paid"]);
 const CERRADOS = new Set(["canceled", "cancelled", "expired"]);
 
 const texto = (v) => String(v ?? "").trim();
+const redondear = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 function leerCuerpo(body) {
   if (typeof body === "string") {
@@ -38,7 +45,7 @@ async function consultarMP(ruta) {
   return datos;
 }
 
-// Normaliza una orden (API de Orders) a { folio, aprobado, cerrado, monto, referencia }
+// Normaliza una orden (API de Orders) a { folio, aprobado, cerrado, monto, referencia, correo }
 async function leerOrden(id) {
   const o = await consultarMP(`/v1/orders/${encodeURIComponent(id)}`);
   const estado = texto(o?.status).toLowerCase();
@@ -51,6 +58,7 @@ async function leerOrden(id) {
     monto,
     referencia: texto(o?.id) || id,
     estado,
+    correo: normalizarCorreo(o?.payer?.email),
   };
 }
 
@@ -65,6 +73,7 @@ async function leerPago(id) {
     monto: Number(p?.transaction_amount),
     referencia: texto(p?.id) || id,
     estado,
+    correo: normalizarCorreo(p?.payer?.email),
   };
 }
 
@@ -116,6 +125,62 @@ async function descontarStock(supabase, pedidoId, folio) {
   }
 }
 
+// Envía el correo de pago confirmado. NUNCA lanza: cualquier fallo solo se registra,
+// para que el webhook siga respondiendo 200 y Mercado Pago no reintente.
+async function enviarCorreoPago(supabase, pedido, info) {
+  try {
+    const destino = info.correo ?? (await correoDeUsuario(supabase, pedido.user_id));
+    if (!destino) {
+      console.error(`webhook-mp: ${pedido.folio} pagado, pero no hay correo del comprador para notificar`);
+      return;
+    }
+
+    // Partidas con el precio unitario guardado al crear el pedido
+    const { data: partidas, error: errPartidas } = await supabase
+      .from("pedido_items")
+      .select("producto_id, cantidad, precio_unitario")
+      .eq("pedido_id", pedido.id);
+    if (errPartidas) throw errPartidas;
+
+    // Nombres de producto (consulta aparte para no depender de relaciones embebidas)
+    const ids = [...new Set((partidas ?? []).map((p) => p.producto_id))];
+    const nombres = new Map();
+    if (ids.length) {
+      const { data: prods, error: errProds } = await supabase.from("productos").select("id, nombre").in("id", ids);
+      if (errProds) throw errProds;
+      for (const p of prods ?? []) nombres.set(p.id, p.nombre);
+    }
+
+    const items = (partidas ?? []).map((p) => ({
+      nombre: nombres.get(p.producto_id) ?? "Producto",
+      cantidad: Number(p.cantidad) || 0,
+      precio_unitario: Number(p.precio_unitario) || 0,
+    }));
+
+    const total = redondear(Number(pedido.total));
+    const sumaItems = redondear(items.reduce((s, i) => s + i.precio_unitario * i.cantidad, 0));
+    const subtotal = items.length ? Math.min(sumaItems, total) : total;
+    const envio = Math.max(0, redondear(total - subtotal));
+
+    const correo = plantillaPagoConfirmado({
+      folio: pedido.folio,
+      nombre: pedido.cliente_nombre,
+      items,
+      subtotal,
+      envio,
+      total,
+    });
+    const r = await enviarCorreo({
+      to: destino,
+      ...correo,
+      idempotencyKey: `pago-${pedido.folio}`,
+    });
+    if (!r.ok) console.error(`webhook-mp: correo de pago no enviado para ${pedido.folio}: ${r.error}`);
+  } catch (e) {
+    console.error(`webhook-mp: error al preparar/enviar correo de ${pedido.folio}`, e);
+  }
+}
+
 async function procesar(req) {
   const cuerpo = leerCuerpo(req.body);
   const q = req.query ?? {};
@@ -145,7 +210,7 @@ async function procesar(req) {
   // 2) Busca el pedido por folio (external_reference)
   const { data: pedido, error: errPedido } = await supabase
     .from("pedidos")
-    .select("id, folio, estado, total, metodo_pago")
+    .select("id, folio, estado, total, metodo_pago, user_id, cliente_nombre")
     .eq("folio", info.folio)
     .maybeSingle();
   if (errPedido) throw errPedido;
@@ -153,6 +218,7 @@ async function procesar(req) {
     console.error(`webhook-mp: llegó ${tipo} ${id} para el folio ${info.folio}, pero no existe el pedido`);
     return;
   }
+  // Antidupicados #1: si ya no está 'pendiente' (ya pagado/cancelado) se sale sin hacer nada ni enviar correo
   if (pedido.metodo_pago !== "tarjeta" || pedido.estado !== "pendiente") return; // ya procesado: idempotente
 
   // 3a) Orden cancelada o vencida sin pago: cancela el pedido pendiente
@@ -181,10 +247,14 @@ async function procesar(req) {
     .eq("estado", "pendiente")
     .select("id");
   if (errUpdate) throw errUpdate;
-  if (!reclamado?.length) return;
+  if (!reclamado?.length) return; // Antiduplicados #2: otra notificación ganó el reclamo
 
   // 4) Descuenta el stock (solo lo hace quien ganó el paso anterior)
   await descontarStock(supabase, pedido.id, pedido.folio);
+
+  // 5) Correo de pago confirmado: solo lo envía quien ganó el reclamo, así los reintentos de MP no duplican.
+  //    Los errores se absorben dentro de la función, nunca llegan al catch del handler.
+  await enviarCorreoPago(supabase, pedido, info);
 }
 
 export default async function handler(req, res) {

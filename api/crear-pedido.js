@@ -2,9 +2,17 @@
 // Crea un pedido real en Supabase pagado por Transferencia SPEI.
 // Los precios y el stock se leen SIEMPRE desde la tabla `productos` en el servidor.
 // El stock NO se descuenta aquí: se descontará cuando se confirme el pago.
+// Tras registrar el pedido se envía (best effort) un correo de confirmación con Resend.
 import { createClient } from "@supabase/supabase-js";
 import { usuarioDeLaPeticion } from "./_usuario.js";
 import { randomInt } from "node:crypto";
+import {
+  enviarCorreo,
+  plantillaPedidoSPEI,
+  normalizarCorreo,
+  correoDeUsuario,
+  datosSPEIdeEntorno,
+} from "./_correo.js";
 
 // Reglas de envío (mantenlas iguales a las de src/App.jsx)
 const ENVIO_GRATIS = 1500;
@@ -57,6 +65,9 @@ function validarEntrada(body) {
     throw new ErrorPedido(400, "Tu carrito está vacío o tiene demasiados productos.");
   }
 
+  // Correo opcional: si viene inválido NO se rechaza el pedido, simplemente no se enviará correo al capturado
+  const cliente_correo = normalizarCorreo(d.cliente_correo ?? d.correo ?? d.email);
+
   // Une líneas repetidas del mismo producto y descarta cualquier otro dato (p. ej. precios del cliente)
   const acumulado = new Map();
   for (const it of d.items) {
@@ -69,7 +80,7 @@ function validarEntrada(body) {
   }
   const items = [...acumulado].map(([producto_id, cantidad]) => ({ producto_id, cantidad }));
 
-  return { cliente_nombre, cliente_telefono, items };
+  return { cliente_nombre, cliente_telefono, cliente_correo, items };
 }
 
 export default async function handler(req, res) {
@@ -93,7 +104,7 @@ export default async function handler(req, res) {
   });
 
   try {
-    const { cliente_nombre, cliente_telefono, items } = validarEntrada(req.body);
+    const { cliente_nombre, cliente_telefono, cliente_correo, items } = validarEntrada(req.body);
     // Cliente con sesión (verificado en el servidor) o null si compra como invitado
     const user_id = await usuarioDeLaPeticion(req, supabase);
 
@@ -108,6 +119,7 @@ export default async function handler(req, res) {
     const porId = new Map((productos ?? []).map((p) => [String(p.id).toLowerCase(), p]));
     const problemas = [];
     const lineas = [];
+    const lineasCorreo = []; // solo para el correo (nombre legible); no se inserta en la BD
     let subtotal = 0;
 
     for (const it of items) {
@@ -124,6 +136,7 @@ export default async function handler(req, res) {
       }
       subtotal += precio * it.cantidad;
       lineas.push({ producto_id: it.producto_id, cantidad: it.cantidad, precio_unitario: precio });
+      lineasCorreo.push({ nombre: p.nombre, cantidad: it.cantidad, precio_unitario: precio });
     }
 
     if (problemas.length) {
@@ -167,6 +180,32 @@ export default async function handler(req, res) {
     }
 
     // 5) El stock NO se descuenta todavía: se hará al confirmar el pago
+
+    // 6) Correo de confirmación (best effort): cualquier fallo se registra y NO afecta al pedido ya creado.
+    //    Se espera (await) porque Vercel congela la función en cuanto se envía la respuesta.
+    try {
+      const destino = cliente_correo ?? (await correoDeUsuario(supabase, user_id));
+      if (destino) {
+        const correo = plantillaPedidoSPEI({
+          folio: pedido.folio,
+          nombre: cliente_nombre,
+          items: lineasCorreo,
+          subtotal,
+          envio,
+          total,
+          spei: datosSPEIdeEntorno(),
+        });
+        const r = await enviarCorreo({
+          to: destino,
+          ...correo,
+          idempotencyKey: `pedido-spei-${pedido.folio}`,
+        });
+        if (!r.ok) console.error(`crear-pedido: correo no enviado para ${pedido.folio}: ${r.error}`);
+      }
+    } catch (e) {
+      console.error(`crear-pedido: error inesperado al enviar correo de ${pedido.folio}`, e);
+    }
+
     return res.status(201).json({ ok: true, folio: pedido.folio, total, pedido_id: pedido.id });
   } catch (e) {
     if (e instanceof ErrorPedido) {
