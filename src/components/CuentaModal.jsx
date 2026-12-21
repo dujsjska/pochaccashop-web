@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { X, Loader2, LogOut, Mail, Lock, Eye, EyeOff, User, Phone, ShoppingBag, Heart, Sparkles } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabase";
+import { Seguridad, Tarjetas } from "./CuentaSeguridad";
 
 const AZUL = "#0B1D3A";
 const btn = "rounded-xl bg-amber-400 text-slate-900 font-bold px-5 py-3 transition hover:bg-amber-300 focus:outline-none focus:ring-4 focus:ring-blue-300 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed";
@@ -27,13 +28,13 @@ function Aviso({ tipo = "error", children }) {
   return <p role={tipo === "ok" ? "status" : "alert"} className={`rounded-xl border px-3 py-2 text-sm ${estilo}`}>{children}</p>;
 }
 
-// Pestañas compactas (Mis pedidos / Mis datos)
+// Pestañas compactas (pedidos, datos, seguridad, tarjetas)
 function Pestanas({ valor, cambiar, opciones }) {
   return (
     <div role="tablist" className="flex gap-1 rounded-xl bg-slate-100 p-1">
       {opciones.map(([id, texto]) => (
         <button key={id} type="button" role="tab" aria-selected={valor === id} onClick={() => cambiar(id)}
-          className={`flex-1 rounded-lg px-3 py-2 text-sm font-bold transition ${valor === id ? "bg-white text-blue-800 shadow" : "text-slate-600 hover:text-blue-800"}`}>
+          className={`flex-1 rounded-lg px-1.5 py-2 text-sm font-bold transition ${valor === id ? "bg-white text-blue-800 shadow" : "text-slate-600 hover:text-blue-800"}`}>
           {texto}
         </button>
       ))}
@@ -283,6 +284,7 @@ function MisDatos() {
     if (f.telefono && f.telefono.length !== 10) return setError("El teléfono debe tener 10 dígitos.");
     setGuardando(true);
     const r = await actualizarPerfil({ nombre, telefono: f.telefono, direccion: f.direccion.trim() });
+    if (!r.error) await supabase.auth.updateUser({ data: { nombre } });
     setGuardando(false);
     if (r.error) setError(r.error); else setOk("Datos guardados. Se usarán para autocompletar tu próxima compra.");
   };
@@ -395,7 +397,7 @@ function PanelMarca({ conSesion }) {
 // ---------- Modal ----------
 export default function CuentaModal({ cerrar }) {
   const { user, perfil, cargando, cerrarSesion } = useAuth();
-  const [vista, setVista] = useState("pedidos"); // pedidos | datos
+  const [vista, setVista] = useState("pedidos"); // pedidos | datos | seguridad | tarjetas
 
   useEffect(() => {
     const alTeclear = (e) => { if (e.key === "Escape") cerrar(); };
@@ -432,8 +434,11 @@ export default function CuentaModal({ cerrar }) {
             ) : user ? (
               <>
                 <p className="-mt-2 text-sm text-slate-500 md:text-center">{user.email}</p>
-                <Pestanas valor={vista} cambiar={setVista} opciones={[["pedidos", "Mis pedidos"], ["datos", "Mis datos"]]} />
-                {vista === "pedidos" ? <MisPedidos /> : <MisDatos />}
+                <Pestanas valor={vista} cambiar={setVista} opciones={[["pedidos", "Mis pedidos"], ["datos", "Mis datos"], ["seguridad", "Seguridad"], ["tarjetas", "Tarjetas"]]} />
+                {vista === "pedidos" && <MisPedidos />}
+                {vista === "datos" && <MisDatos />}
+                {vista === "seguridad" && <Seguridad />}
+                {vista === "tarjetas" && <Tarjetas />}
                 <button onClick={async () => { await cerrarSesion(); cerrar(); }} className="flex items-center gap-2 text-sm font-semibold text-blue-700 underline">
                   <LogOut size={16} />Cerrar sesión
                 </button>
