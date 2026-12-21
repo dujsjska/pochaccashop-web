@@ -1,21 +1,14 @@
-// api/crear-pago.js — Vercel Serverless Function (ESM)
-// Crea un pedido real en Supabase (metodo_pago: 'tarjeta', estado: 'pendiente') y una orden
-// de Checkout Pro en Mercado Pago (API de Orders: POST /v1/orders).
-// Los precios y el stock se leen SIEMPRE desde la tabla `productos` en el servidor.
-// El stock NO se descuenta aquí: lo descuenta api/webhook-mp.js cuando Mercado Pago confirma el pago.
 import { createClient } from "@supabase/supabase-js";
 import { randomInt, randomUUID } from "node:crypto";
 import { usuarioDeLaPeticion } from "./_usuario.js";
 
-// Reglas de envío (mantenlas iguales a las de src/App.jsx y api/crear-pedido.js)
 const ENVIO_GRATIS = 1500;
 const COSTO_ENVIO = 99;
 
 const MP_ORDERS_URL = "https://api.mercadopago.com/v1/orders";
-const MAX_ITEMS = 50; // productos distintos por pedido
-const MAX_CANTIDAD = 999; // piezas por producto (el stock real manda)
+const MAX_ITEMS = 50;
+const MAX_CANTIDAD = 999;
 const LARGO_FOLIO = 5;
-// Sin 0, O, 1 ni I para evitar confusiones al dictar o copiar el folio
 const ALFABETO = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const CORREO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -28,9 +21,8 @@ class ErrorPedido extends Error {
   }
 }
 
-// Todo el dinero se maneja en centavos enteros para que total_amount == suma(items) exactamente
 const aCentavos = (n) => Math.round((Number(n) + Number.EPSILON) * 100);
-const aMonto = (centavos) => (centavos / 100).toFixed(2); // "1234.50", formato que pide Mercado Pago
+const aMonto = (centavos) => (centavos / 100).toFixed(2);
 
 function generarFolio() {
   let s = "";
@@ -55,7 +47,6 @@ function validarEntrada(body) {
     throw new ErrorPedido(400, "El teléfono debe tener 10 dígitos.");
   }
 
-  // Mercado Pago exige el correo del comprador en Checkout Pro
   const cliente_correo = String(d.cliente_correo ?? "").trim().toLowerCase();
   if (!CORREO.test(cliente_correo) || cliente_correo.length > 128) {
     throw new ErrorPedido(400, "Escribe un correo válido.");
@@ -65,23 +56,28 @@ function validarEntrada(body) {
     throw new ErrorPedido(400, "Tu carrito está vacío o tiene demasiados productos.");
   }
 
-  // Une líneas repetidas del mismo producto y descarta cualquier otro dato (p. ej. precios del cliente)
   const acumulado = new Map();
   for (const it of d.items) {
-    const id = String(it?.producto_id ?? "").toLowerCase();
+    const producto_id = String(it?.producto_id ?? "").toLowerCase();
+    const rawVar = it?.variante_id;
+    const variante_id = rawVar == null || rawVar === "" ? null : String(rawVar).toLowerCase();
     const cantidad = Number(it?.cantidad);
-    if (!UUID.test(id) || !Number.isInteger(cantidad) || cantidad < 1 || cantidad > MAX_CANTIDAD) {
+    if (!UUID.test(producto_id) || (variante_id !== null && !UUID.test(variante_id)) || !Number.isInteger(cantidad) || cantidad < 1 || cantidad > MAX_CANTIDAD) {
       throw new ErrorPedido(400, "Hay un producto inválido en tu carrito.");
     }
-    acumulado.set(id, (acumulado.get(id) ?? 0) + cantidad);
+    const clave = variante_id ? `${producto_id}:${variante_id}` : producto_id;
+    const actual = acumulado.get(clave);
+    acumulado.set(clave, {
+      producto_id,
+      variante_id,
+      cantidad: (actual?.cantidad ?? 0) + cantidad,
+    });
   }
-  const items = [...acumulado].map(([producto_id, cantidad]) => ({ producto_id, cantidad }));
+  const items = [...acumulado.values()];
 
   return { cliente_nombre, cliente_telefono, cliente_correo, items };
 }
 
-// URL pública del sitio para las URLs de retorno. Define SITE_URL en Vercel para fijarla
-// (ej. https://pochaccashop.com); si no, se deduce del dominio al que llegó la petición.
 function urlBase(req) {
   const fija = String(process.env.SITE_URL ?? "").trim().replace(/\/+$/, "");
   if (/^https?:\/\//i.test(fija)) return fija;
@@ -91,7 +87,6 @@ function urlBase(req) {
   return `${esLocal ? "http" : "https"}://${host}`;
 }
 
-// Quita el pedido (y sus partidas) cuando no se pudo crear la orden de pago, para no dejarlo huérfano
 async function revertirPedido(supabase, pedidoId) {
   const { error: e1 } = await supabase.from("pedido_items").delete().eq("pedido_id", pedidoId);
   if (e1) console.error("crear-pago: no se pudieron borrar las partidas", pedidoId, e1);
@@ -117,25 +112,35 @@ export default async function handler(req, res) {
     return res.status(500).json({ ok: false, error: "El servidor no está configurado. Inténtalo más tarde." });
   }
 
-  // La service role salta RLS: solo vive en el servidor, nunca en el navegador
   const supabase = createClient(url, llave, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
   try {
-    // Comprar requiere cuenta: sin un token válido no se lee ni se escribe nada más
     const user_id = await usuarioDeLaPeticion(req, supabase);
     if (!user_id) throw new ErrorPedido(401, "Inicia sesión para completar tu compra.");
 
     const { cliente_nombre, cliente_telefono, cliente_correo, items } = validarEntrada(req.body);
 
-    // 1) Lee precios y stock reales desde la base de datos
-    const ids = items.map((i) => i.producto_id);
+    const ids = [...new Set(items.map((i) => i.producto_id))];
     const { data: productos, error: errProductos } = await supabase
       .from("productos")
       .select("id, nombre, precio, stock, activo")
       .in("id", ids);
     if (errProductos) throw errProductos;
+
+    const varIds = [...new Set(items.map((i) => i.variante_id).filter(Boolean))];
+    const porVariante = new Map();
+    if (varIds.length > 0) {
+      const { data: variantes, error: errVariantes } = await supabase
+        .from("producto_variantes")
+        .select("id, producto_id, nombre, precio, stock, activo")
+        .in("id", varIds);
+      if (errVariantes) throw errVariantes;
+      for (const v of variantes ?? []) {
+        porVariante.set(String(v.id).toLowerCase(), v);
+      }
+    }
 
     const porId = new Map((productos ?? []).map((p) => [String(p.id).toLowerCase(), p]));
     const problemas = [];
@@ -144,23 +149,54 @@ export default async function handler(req, res) {
 
     for (const it of items) {
       const p = porId.get(it.producto_id);
-      const precio = Number(p?.precio);
-      if (!p || !p.activo || !Number.isFinite(precio) || precio <= 0) {
+      const precioBase = Number(p?.precio);
+      if (!p || !p.activo || !Number.isFinite(precioBase) || precioBase <= 0) {
         problemas.push("un producto de tu carrito ya no está disponible");
         continue;
       }
-      const stock = Math.max(0, Math.floor(Number(p.stock) || 0));
-      if (stock < it.cantidad) {
-        problemas.push(stock === 0 ? `${p.nombre}: agotado` : `${p.nombre}: solo quedan ${stock}`);
+
+      let varianteIdFinal = null;
+      let varianteNombreFinal = null;
+      let precioEfectivo = precioBase;
+      let stockEfectivo = Math.max(0, Math.floor(Number(p.stock) || 0));
+
+      if (it.variante_id) {
+        const v = porVariante.get(it.variante_id);
+        if (!v || !v.activo || String(v.producto_id).toLowerCase() !== it.producto_id) {
+          problemas.push(`${p.nombre}: variante no disponible`);
+          continue;
+        }
+        varianteIdFinal = v.id;
+        varianteNombreFinal = String(v.nombre || "").trim() || null;
+        stockEfectivo = Math.max(0, Math.floor(Number(v.stock) || 0));
+        if (v.precio !== null && v.precio !== undefined) {
+          const pv = Number(v.precio);
+          if (!Number.isFinite(pv) || pv <= 0) {
+            problemas.push(`${p.nombre}: precio de variante inválido`);
+            continue;
+          }
+          precioEfectivo = pv;
+        }
+      }
+
+      if (stockEfectivo < it.cantidad) {
+        const etiqueta = varianteNombreFinal ? `${p.nombre} — ${varianteNombreFinal}` : p.nombre;
+        problemas.push(stockEfectivo === 0 ? `${etiqueta}: agotado` : `${etiqueta}: solo quedan ${stockEfectivo}`);
         continue;
       }
-      const precioC = aCentavos(precio);
+
+      const precioC = aCentavos(precioEfectivo);
       subtotalC += precioC * it.cantidad;
+      const nombreBase = String(p.nombre ?? "Producto").trim() || "Producto";
+      const tituloMP = varianteNombreFinal ? `${nombreBase} — ${varianteNombreFinal}` : nombreBase;
+
       lineas.push({
         producto_id: it.producto_id,
+        variante_id: varianteIdFinal,
+        variante_nombre: varianteNombreFinal,
         cantidad: it.cantidad,
         precio_unitario: precioC / 100,
-        _nombre: String(p.nombre ?? "Producto").trim() || "Producto",
+        _nombre: tituloMP,
         _precioC: precioC,
       });
     }
@@ -169,12 +205,10 @@ export default async function handler(req, res) {
       throw new ErrorPedido(409, `Cambió el inventario: ${[...new Set(problemas)].join("; ")}. Revisa tu carrito.`);
     }
 
-    // 2) Total calculado en el servidor (subtotal + envío)
     const envioC = subtotalC >= ENVIO_GRATIS * 100 ? 0 : COSTO_ENVIO * 100;
     const totalC = subtotalC + envioC;
     const total = totalC / 100;
 
-    // 3) Inserta el pedido con folio único (reintenta si el folio ya existe)
     let pedido = null;
     for (let intento = 0; intento < 5; intento++) {
       const { data, error } = await supabase
@@ -191,22 +225,25 @@ export default async function handler(req, res) {
         .select("id, folio")
         .single();
       if (!error) { pedido = data; break; }
-      if (error.code !== "23505") throw error; // 23505 = folio duplicado
+      if (error.code !== "23505") throw error;
     }
     if (!pedido) throw new Error("No se pudo generar un folio único");
 
-    // 4) Inserta las partidas; si falla, elimina el pedido para no dejarlo huérfano
     const { error: errItems } = await supabase
       .from("pedido_items")
-      .insert(lineas.map(({ producto_id, cantidad, precio_unitario }) => ({
-        pedido_id: pedido.id, producto_id, cantidad, precio_unitario,
+      .insert(lineas.map(({ producto_id, variante_id, variante_nombre, cantidad, precio_unitario }) => ({
+        pedido_id: pedido.id,
+        producto_id,
+        variante_id,
+        variante_nombre,
+        cantidad,
+        precio_unitario,
       })));
     if (errItems) {
       await revertirPedido(supabase, pedido.id);
       throw errItems;
     }
 
-    // 5) Crea la orden de Checkout Pro en Mercado Pago (API de Orders, processing_mode "manual")
     let base;
     try { base = urlBase(req); } catch (e) { await revertirPedido(supabase, pedido.id); throw e; }
     const retorno = (estado) => `${base}/?pago=${estado}&folio=${encodeURIComponent(pedido.folio)}`;
@@ -222,8 +259,8 @@ export default async function handler(req, res) {
     const ordenMP = {
       type: "online",
       processing_mode: "manual",
-      total_amount: aMonto(totalC), // debe ser igual a la suma de unit_price × quantity
-      external_reference: pedido.folio, // máx. 64 caracteres: letras, números, "-" y "_"
+      total_amount: aMonto(totalC),
+      external_reference: pedido.folio,
       description: `Pedido ${pedido.folio} - PochaccaShop`,
       payer: {
         email: cliente_correo,
@@ -270,14 +307,12 @@ export default async function handler(req, res) {
       });
     }
 
-    // 6) Guarda el ID de la orden de Mercado Pago (no es crítico: el webhook localiza el pedido por folio)
     const { error: errRef } = await supabase
       .from("pedidos")
       .update({ referencia_pago: String(datosMP.id ?? "") || null })
       .eq("id", pedido.id);
     if (errRef) console.error("crear-pago: no se pudo guardar referencia_pago", pedido.id, errRef);
 
-    // El stock NO se descuenta todavía: se hará en api/webhook-mp.js al confirmarse el pago
     return res.status(201).json({
       ok: true,
       folio: pedido.folio,

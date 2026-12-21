@@ -278,7 +278,7 @@ function PedidosTab({ api, avisar, imprimir }) {
             <ul className="divide-y divide-slate-100 rounded-xl bg-slate-50 px-3 text-sm">
               {(p.items || []).map((i, k) => (
                 <li key={k} className="flex justify-between gap-3 py-1.5">
-                  <span>{i.cantidad} × {i.nombre}</span>
+                  <span>{i.cantidad} × {i.nombre}{i.variante_nombre ? <b className="ml-1 text-blue-900">({i.variante_nombre})</b> : null}</span>
                   <span className="whitespace-nowrap text-slate-600">{mxn(i.precio_unitario * i.cantidad)}</span>
                 </li>
               ))}
@@ -614,6 +614,17 @@ function ProductoModal({ producto, categorias, api, cerrar, alGuardar }) {
 
           <EditorCaracteristicas secciones={secciones} cambiar={(s) => { setSecciones(s); setTocadas(true); setError(""); }} />
 
+          {!nuevo && (
+            <div className="space-y-3 rounded-2xl border border-sky-200 bg-sky-50/60 p-4">
+              <div>
+                <p className="text-sm font-extrabold text-[#0B1D3A]">Variantes (Color, Talla, Presentación)</p>
+                <p className="text-xs text-slate-500">Si dejas el precio vacío, usa el precio base del producto.</p>
+              </div>
+              <VariantesEditor productoId={producto.id} variantesIniciales={producto.variantes || []} fotosProducto={form.fotos} api={api} />
+            </div>
+          )}
+
+
           <label className="flex items-center gap-2 text-sm font-semibold">
             <input type="checkbox" className="h-4 w-4 accent-blue-800" checked={form.activo} onChange={(e) => set("activo", e.target.checked)} />
             Visible en la tienda
@@ -788,6 +799,99 @@ function ProductosTab({ api, avisar }) {
 }
 
 /* ───────────────────────── Panel + raíz ───────────────────────── */
+
+function VariantesEditor({ productoId, variantesIniciales, fotosProducto, api }) {
+  const [lista, setLista] = useState(() => Array.isArray(variantesIniciales) ? variantesIniciales : []);
+  const [nombre, setNombre] = useState("");
+  const [precio, setPrecio] = useState("");
+  const [stock, setStock] = useState("0");
+  const [imagenUrl, setImagenUrl] = useState("");
+  const [guardando, setGuardando] = useState(false);
+  const [msg, setMsg] = useState("");
+
+  const crear = async () => {
+    if (!nombre.trim()) return setMsg("Escribe el nombre de la variante.");
+    setGuardando(true);
+    setMsg("");
+    try {
+      const d = await api("guardar_variante", {
+        variante: {
+          producto_id: productoId,
+          nombre: nombre.trim(),
+          precio: precio === "" ? null : Number(precio),
+          stock: Math.max(0, Math.floor(Number(stock) || 0)),
+          imagen_url: imagenUrl || null,
+          activo: true,
+        },
+      });
+      setLista((l) => [...l, d.variante]);
+      setNombre("");
+      setPrecio("");
+      setStock("0");
+      setImagenUrl("");
+      setMsg("Variante agregada.");
+    } catch (err) {
+      setMsg(err.message);
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  const borrar = async (v) => {
+    if (!window.confirm(`¿Eliminar la variante "${v.nombre}"?`)) return;
+    setGuardando(true);
+    setMsg("");
+    try {
+      const d = await api("eliminar_variante", { id: v.id });
+      if (d.desactivada) {
+        setLista((l) => l.map((x) => (x.id === v.id ? d.variante : x)));
+        setMsg("Tiene pedidos asociados: se desactivó.");
+      } else {
+        setLista((l) => l.filter((x) => x.id !== v.id));
+        setMsg("Variante eliminada.");
+      }
+    } catch (err) {
+      setMsg(err.message);
+    } finally {
+      setGuardando(false);
+    }
+  };
+
+  return (
+    <div className="space-y-2.5">
+      {lista.length > 0 && (
+        <ul className="divide-y divide-sky-100 rounded-xl border border-sky-100 bg-white text-sm">
+          {lista.map((v) => (
+            <li key={v.id} className="flex flex-wrap items-center justify-between gap-2 px-3 py-2">
+              <div className="flex items-center gap-2">
+                {v.imagen_url && <img src={v.imagen_url} alt="" className="h-8 w-8 rounded object-cover" />}
+                <span className="font-bold text-[#0B1D3A]">{v.nombre}</span>
+                {v.precio != null && <span className="text-xs text-slate-600">· {mxn(v.precio)}</span>}
+                <span className="text-xs text-slate-500">· Stock: {v.stock}</span>
+                {v.activo === false && <span className="rounded bg-slate-200 px-1.5 py-0.5 text-[10px] font-bold">Inactiva</span>}
+              </div>
+              <button type="button" onClick={() => borrar(v)} disabled={guardando} className="text-xs font-semibold text-red-600 hover:underline">Quitar</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="grid gap-2 sm:grid-cols-4">
+        <input className={`${campo} bg-white text-sm`} placeholder="Nombre (ej. Rosa)" value={nombre} onChange={(e) => setNombre(e.target.value)} />
+        <input className={`${campo} bg-white text-sm`} type="number" min="0" step="0.01" placeholder="Precio (opc.)" value={precio} onChange={(e) => setPrecio(e.target.value)} />
+        <input className={`${campo} bg-white text-sm`} type="number" min="0" placeholder="Stock" value={stock} onChange={(e) => setStock(e.target.value)} />
+        <select className={`${campo} bg-white text-sm`} value={imagenUrl} onChange={(e) => setImagenUrl(e.target.value)}>
+          <option value="">Foto base</option>
+          {fotosProducto.map((u, i) => <option key={u} value={u}>Foto {i + 1}</option>)}
+        </select>
+      </div>
+      <div className="flex items-center gap-3">
+        <button type="button" onClick={crear} disabled={guardando} className={btnLinea}>+ Agregar variante</button>
+        {msg && <span className="text-xs text-slate-700">{msg}</span>}
+      </div>
+    </div>
+  );
+}
+
 
 function Panel({ api, salir }) {
   const [tab, setTab] = useState("pedidos");
