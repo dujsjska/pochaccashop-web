@@ -129,12 +129,9 @@ function Tienda() {
 
       <HeroCampanas productos={productos} onElegir={elegirCategoria} onVer={irCatalogo} envioGratis={ENVIO_GRATIS} />
 
-      <div className="mx-auto grid max-w-7xl items-start gap-8 px-4 pt-8 lg:grid-cols-2">
-        <div className="min-w-0 [&>section]:!px-0 [&>section]:!py-0">
-          <PromocionesSection productos={productos} activa={promo} onElegir={elegirPromo} subtotal={subtotal} envioGratis={ENVIO_GRATIS} />
-        </div>
-        <CategoriasGrid productos={productos} onElegir={elegirCategoria} />
-      </div>
+      <PromocionesSection productos={productos} activa={promo} onElegir={elegirPromo} subtotal={subtotal} envioGratis={ENVIO_GRATIS} />
+
+      <CategoriasGrid productos={productos} onElegir={elegirCategoria} />
 
       <CatalogoSection
         productos={productos}

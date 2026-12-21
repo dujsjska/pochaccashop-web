@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { Pata } from "./components/CategoriasGrid";
 import { BadgePercent, ChevronLeft, ChevronRight, Clock, Sparkles, Truck } from "lucide-react";
 
 // ───────────── Configuración (edítala aquí) ─────────────
@@ -83,12 +84,34 @@ export default function PromocionesSection({ productos, activa, onElegir, subtot
   const flecha = "absolute top-1/2 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-amber-300/70 bg-white text-blue-900 shadow-lg transition hover:bg-amber-50 focus:outline-none focus:ring-4 focus:ring-blue-300 md:flex";
 
   return (
-    <section aria-label="Promociones" className="mx-auto max-w-7xl px-4 pt-8">
+    <section aria-label="Promociones" className="mx-auto max-w-7xl px-4 pt-10">
       <style>{`
         @keyframes promo-brillo{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1.1)}}
         .promo-brillo{animation:promo-brillo 2.8s ease-in-out infinite}
         @media (prefers-reduced-motion:reduce){.promo-brillo{animation:none}}
       `}</style>
+
+      {pills.length > 0 && (
+        <div className="mb-8">
+          <h2 className="pocha-marca mb-3 flex items-center gap-2 text-xl font-extrabold text-[#0B1D3A]">
+            <Pata className="h-5 w-5 text-sky-300" />Aprovecha tus promociones
+          </h2>
+          <div className="flex flex-wrap gap-3">
+            {pills.map((id, n) => {
+              const on = activa === id || (!activa && id === "ofertas");
+              const Icono = id === "completa" ? Truck : Pata;
+              return (
+                <button key={id} onClick={() => onElegir(id)} aria-pressed={activa === id}
+                  className={`flex items-center gap-2 rounded-2xl border px-4 py-3 text-sm font-bold text-[#0B1D3A] shadow-sm transition focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300 ${on ? "border-amber-300 bg-amber-100" : "border-slate-200 bg-white hover:border-sky-300"}`}>
+                  <Icono size={18} aria-hidden="true" className={`h-[18px] w-[18px] ${on ? "text-amber-500" : ["text-pink-300", "text-sky-300", "text-teal-300"][n % 3]}`} />
+                  {nombrePromo(id)}
+                  <span className="text-xs font-semibold text-slate-500">{grupos[id].length}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {campanas.length > 0 && (
         <div className="relative">
@@ -135,34 +158,6 @@ export default function PromocionesSection({ productos, activa, onElegir, subtot
           {borde.izq && <button onClick={() => mover(-1)} aria-label="Promociones anteriores" className={`${flecha} -left-2`}><ChevronLeft /></button>}
           {borde.der && <button onClick={() => mover(1)} aria-label="Más promociones" className={`${flecha} -right-2`}><ChevronRight /></button>}
         </div>
-      )}
-
-      {pills.length > 0 && (
-        <>
-          <h2 className="mb-3 mt-4 flex items-center gap-2 text-xl font-extrabold">
-            Aprovecha tus promociones
-            <Sparkles size={18} aria-hidden="true" className="text-amber-400" />
-          </h2>
-          <div className="flex snap-x gap-3 overflow-x-auto px-1 pb-3 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
-            {pills.map((id) => {
-              const on = activa === id;
-              const primera = id === "ofertas";
-              const superficie = on
-                ? "border-amber-300/70 bg-gradient-to-br from-blue-800 to-blue-900 text-white shadow-[0_8px_20px_-10px_rgba(8,20,58,.7)]"
-                : primera
-                  ? "border-amber-500/40 bg-gradient-to-br from-amber-300 to-amber-400 text-slate-900 shadow-[0_8px_18px_-10px_rgba(217,119,6,.6)]"
-                  : "border-slate-200 bg-white shadow-sm hover:border-amber-300";
-              return (
-                <button key={id} onClick={() => onElegir(id)} aria-pressed={on}
-                  className={`group relative flex h-24 w-40 flex-none snap-start flex-col justify-between overflow-hidden rounded-3xl border p-3 text-left transition duration-200 hover:-translate-y-0.5 hover:shadow-md focus:outline-none focus:ring-4 focus:ring-blue-300 motion-reduce:transition-none motion-reduce:hover:translate-y-0 ${superficie}`}>
-                  {(on || primera) && <Destello className="right-2.5 top-2" size={10} color={on ? "#FDE68A" : "#FFFFFF"} />}
-                  <span className="flex items-start gap-1 pr-4 text-sm font-extrabold leading-tight">{primera && <BadgePercent size={18} className="mt-0.5 flex-none" />}{nombrePromo(id)}</span>
-                  <span className={`text-xs ${on ? "text-blue-100" : primera ? "text-slate-800" : "text-slate-600"}`}>{plural(grupos[id].length)}</span>
-                </button>
-              );
-            })}
-          </div>
-        </>
       )}
 
       {faltante > 0 && grupos.completa?.length > 0 && activa !== "completa" && (
