@@ -7,7 +7,7 @@ import { mxn } from "../config/tienda";
 const TONOS = ["bg-sky-300", "bg-pink-300", "bg-teal-300", "bg-amber-300"];
 
 // Hero a todo lo ancho y, debajo, tarjetas sticker con las categorías que tienen más productos.
-export default function HeroCampanas({ productos, onElegir, onVer, envioGratis, mascota = "/pochacco-header.png" }) {
+export default function HeroCampanas({ productos, onElegir, onVer, envioGratis, mascota = "/hero-pochacco.png" }) {
   const riel = useRef(null);
   const campanas = [...new Set(productos.map((p) => p.categoria))]
     .map((c) => {
