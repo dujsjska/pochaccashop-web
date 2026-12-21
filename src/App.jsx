@@ -4,6 +4,7 @@ import PromocionesSection from "./PromocionesSection";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import CuentaModal from "./components/CuentaModal";
 import HeaderBar from "./components/HeaderBar";
+import HeroCampanas from "./components/HeroCampanas";
 import CategoriasGrid from "./components/CategoriasGrid";
 import CatalogoSection from "./components/CatalogoSection";
 import VistaRapida, { Modal } from "./components/VistaRapidaModal";
@@ -126,23 +127,14 @@ function Tienda() {
 
       {checkout.avisoPago && <AvisoPago aviso={checkout.avisoPago} cerrar={() => checkout.setAvisoPago(null)} />}
 
-      <section className="mx-auto max-w-7xl px-4 pt-4">
-        <div className="flex flex-col justify-between gap-4 rounded-2xl bg-blue-800 p-5 text-white md:flex-row md:items-center md:px-8">
-          <div>
-            <span className="inline-block rounded-full bg-amber-400 px-3 py-1 text-xs font-bold text-slate-900">MercadoLíder Gold • +10,000 ventas</span>
-            <h1 className="mt-2 text-2xl font-extrabold md:text-4xl">PochaccaShop: todo lo útil en un lugar</h1>
-            <p className="mt-1 text-sm text-blue-100">Con la trayectoria de POCHACCA2013, MercadoLíder Gold.</p>
-          </div>
-          <div className="flex flex-col gap-2 md:items-end">
-            <button onClick={irCatalogo} className={btn}>Ver productos</button>
-            <p className="flex items-center gap-2 text-xs text-blue-100"><Truck size={16} />Envío gratis desde {mxn(ENVIO_GRATIS)}</p>
-          </div>
+      <HeroCampanas productos={productos} onElegir={elegirCategoria} onVer={irCatalogo} envioGratis={ENVIO_GRATIS} />
+
+      <div className="mx-auto grid max-w-7xl items-start gap-8 px-4 pt-8 lg:grid-cols-2">
+        <div className="min-w-0 [&>section]:!px-0 [&>section]:!py-0">
+          <PromocionesSection productos={productos} activa={promo} onElegir={elegirPromo} subtotal={subtotal} envioGratis={ENVIO_GRATIS} />
         </div>
-      </section>
-
-      <PromocionesSection productos={productos} activa={promo} onElegir={elegirPromo} subtotal={subtotal} envioGratis={ENVIO_GRATIS} />
-
-      <CategoriasGrid productos={productos} onElegir={elegirCategoria} />
+        <CategoriasGrid productos={productos} onElegir={elegirCategoria} />
+      </div>
 
       <CatalogoSection
         productos={productos}

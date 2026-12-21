@@ -1,6 +1,5 @@
 import { useState } from "react";
-import { ChevronRight } from "lucide-react";
-import { Destello, FotoVacia } from "./Kawaii";
+import { Huellita, FotoVacia } from "./Kawaii";
 
 // Cantidad de columnas que deja la última fila lo más llena posible (evita una tarjeta huérfana)
 export function columnasBalanceadas(n, max) {
@@ -28,38 +27,20 @@ export default function CategoriasGrid({ productos, onElegir }) {
   if (destacadas.length === 0) return null;
 
   return (
-    <section className="mx-auto max-w-7xl px-4 pt-10">
-      <h2 className="pocha-marca mb-5 text-center text-2xl font-extrabold text-[#0B1B4A]">
-        <span className="relative inline-block px-7">
-          Compra por categoría
-          <Destello size={12} color="#93C5FD" className="pocha-brillo absolute left-0 top-0" />
-          <Destello size={10} color="#FDE68A" className="pocha-brillo absolute bottom-0 right-1" />
-        </span>
-      </h2>
-      <div
-        className="cat-grid"
-        style={{
-          "--c-base": columnasBalanceadas(destacadas.length, 2),
-          "--c-sm": columnasBalanceadas(destacadas.length, 3),
-          "--c-lg": columnasBalanceadas(destacadas.length, 5),
-        }}
-      >
+    <section className="min-w-0">
+      <h2 className="pocha-marca mb-3 flex items-center gap-2 text-lg font-extrabold text-[#0B1D3A]"><Huellita size={18} />Compra por categoría</h2>
+      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-4">
         {destacadas.map(({ c, p }) => (
           <button
             key={c}
             onClick={() => onElegir(c)}
-            className="group relative rounded-[26px] text-center focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60"
+            title={c}
+            className="flex min-w-0 items-center justify-between gap-2 rounded-2xl border border-slate-200 bg-white p-2 text-left transition hover:border-sky-300 hover:bg-sky-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60"
           >
-            <div className="relative overflow-hidden rounded-[26px] border border-slate-200/80 bg-white p-2 shadow-[0_1px_2px_rgba(15,23,42,.04),0_8px_18px_-12px_rgba(30,64,175,.22)] transition duration-300 group-hover:-translate-y-1 group-hover:border-sky-200 group-hover:shadow-[0_16px_30px_-14px_rgba(11,27,74,.35)]">
-              <div className="overflow-hidden rounded-[19px] bg-slate-50">
-                <Foto key={p.foto} p={p} mostrarNombre={false} className="aspect-square w-full transition duration-500 group-hover:scale-105" />
-              </div>
-              <span className="mb-1 mt-2.5 flex items-center justify-center gap-1 px-1 text-sm font-extrabold text-[#0B1B4A] transition group-hover:text-blue-800 sm:text-base">
-                <span className="truncate">{c}</span>
-                <ChevronRight size={16} aria-hidden="true" className="shrink-0 -translate-x-1 opacity-0 transition group-hover:translate-x-0 group-hover:opacity-100" />
-              </span>
-              <Destello size={10} color="#FDE68A" className="pocha-brillo absolute right-3.5 top-3.5 opacity-0 transition group-hover:opacity-100" />
-            </div>
+            <span className="min-w-0 text-xs font-extrabold leading-tight text-[#0B1D3A]">{c}</span>
+            <span className="block h-12 w-12 shrink-0 overflow-hidden rounded-xl">
+              <Foto key={p.foto} p={p} compacta mostrarNombre={false} className="h-12 w-12" />
+            </span>
           </button>
         ))}
       </div>

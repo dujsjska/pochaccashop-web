@@ -96,7 +96,7 @@ export default function HeaderBar({ user, perfil, piezas = 0, busqueda, setBusqu
     "hover:-translate-y-0.5 active:translate-y-0 focus:outline-none focus-visible:ring-4";
 
   return (
-    <header className="sticky top-0 z-30 px-2 pt-2 sm:px-4 sm:pt-3" style={{ background: "linear-gradient(#F8FAFC 70%, rgba(248,250,252,0))" }}>
+    <header className="sticky top-0 z-30 px-2 pt-2 sm:px-4 sm:pt-4" style={{ background: "linear-gradient(#F8FAFC 70%, rgba(248,250,252,0))" }}>
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&display=swap');
         .pocha-marca{font-family:'Baloo 2','Plus Jakarta Sans',system-ui,sans-serif}
         @keyframes pocha-brillo{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1.1)}}
@@ -106,7 +106,7 @@ export default function HeaderBar({ user, perfil, piezas = 0, busqueda, setBusqu
       <div
         className="mx-auto max-w-7xl rounded-[28px] px-3 py-2 sm:rounded-[36px] sm:px-5 sm:py-3"
         style={{
-          background: "radial-gradient(120% 160% at 0% 0%, #12275f 0%, #0B1B4A 45%, #08143a 100%)",
+          background: "radial-gradient(120% 160% at 0% 0%, #12275f 0%, #0B1D3A 45%, #08143a 100%)",
           boxShadow: "0 12px 32px -10px rgba(8,20,58,.55), 0 2px 8px rgba(8,20,58,.25), inset 0 1px 0 rgba(255,255,255,.08)",
         }}
       >
@@ -197,7 +197,7 @@ export default function HeaderBar({ user, perfil, piezas = 0, busqueda, setBusqu
               {/* Badge en HTML/CSS: crece con el número, nunca se recorta */}
               <span
                 aria-live="polite"
-                className={`relative grid h-8 min-w-8 shrink-0 place-items-center rounded-full px-2 text-base font-extrabold leading-none text-[#0B1B4A] sm:h-10 sm:min-w-10 sm:text-lg ${piezas === 0 ? "opacity-70" : ""}`}
+                className={`relative grid h-8 min-w-8 shrink-0 place-items-center rounded-full px-2 text-base font-extrabold leading-none text-[#0B1D3A] sm:h-10 sm:min-w-10 sm:text-lg ${piezas === 0 ? "opacity-70" : ""}`}
                 style={{ background: "radial-gradient(circle at 35% 30%, #FFF3B0 0%, #FDE68A 55%, #FACC15 100%)", boxShadow: "0 2px 8px rgba(250,204,21,.45), inset 0 -2px 4px rgba(217,119,6,.25)" }}
               >
                 {textoPiezas}

@@ -55,7 +55,7 @@ function FiltroCategorias({ categorias, activa, elegir }) {
                 className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-4 py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60 ${
                   on ? "border-transparent text-white shadow-md" : "border-slate-200 bg-white text-slate-700 hover:border-sky-300 hover:bg-sky-50 hover:text-blue-900"
                 }`}
-                style={on ? { background: "radial-gradient(120% 160% at 0% 0%, #12275f 0%, #0B1B4A 55%, #08143a 100%)", boxShadow: "0 6px 14px -6px rgba(8,20,58,.55), inset 0 1px 0 rgba(255,255,255,.12)" } : undefined}
+                style={on ? { background: "radial-gradient(120% 160% at 0% 0%, #12275f 0%, #0B1D3A 55%, #08143a 100%)", boxShadow: "0 6px 14px -6px rgba(8,20,58,.55), inset 0 1px 0 rgba(255,255,255,.12)" } : undefined}
               >
                 {on && <i className="h-1.5 w-1.5 rounded-full bg-amber-300" aria-hidden="true" />}
                 {c}
@@ -109,11 +109,26 @@ export default function CatalogoSection({
 
   return (
     <main ref={catalogoRef} className="mx-auto max-w-7xl scroll-mt-44 px-4 py-8 sm:scroll-mt-32">
-      <FiltroCategorias categorias={categorias} activa={categoria} elegir={onCategoria} />
+      <div className="mb-3">
+        <h2 className="pocha-marca flex flex-wrap items-center gap-x-2 text-xl font-extrabold text-[#0B1D3A]">
+          {categoria === "Todos" ? "Catálogo" : categoria}
+          {estado === "listo" && <span className="rounded-full bg-sky-100 px-2.5 py-0.5 font-sans text-xs font-bold text-blue-900">{visibles.length} productos</span>}
+        </h2>
+      </div>
+      <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center">
+        <div className="min-w-0 flex-1 [&>div]:mb-0">
+          <FiltroCategorias categorias={categorias} activa={categoria} elegir={onCategoria} />
+        </div>
+        <select value={orden} onChange={(e) => setOrden(e.target.value)} aria-label="Ordenar productos" className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:border-sky-300 focus:outline-none focus:ring-4 focus:ring-amber-300/60">
+          <option value="destacados">Destacados</option>
+          <option value="menor">Menor precio</option>
+          <option value="mayor">Mayor precio</option>
+        </select>
+      </div>
       {promo && (
         <div className="relative mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 overflow-hidden rounded-[28px] border border-amber-300/70 bg-gradient-to-r from-amber-50 via-white to-amber-50 px-3 py-2.5 shadow-[0_6px_18px_-10px_rgba(217,119,6,.45)] sm:rounded-full sm:px-4">
           <span
-            className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[#0B1B4A]"
+            className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[#0B1D3A]"
             style={{ background: "radial-gradient(circle at 35% 30%, #FFF3B0 0%, #FDE68A 55%, #FACC15 100%)", boxShadow: "0 2px 8px rgba(250,204,21,.45), inset 0 -2px 4px rgba(217,119,6,.25)" }}
             aria-hidden="true"
           >
@@ -121,7 +136,7 @@ export default function CatalogoSection({
           </span>
           <p className="min-w-0 flex-1 text-sm leading-tight text-slate-700">
             <span className="block text-[0.7rem] font-bold uppercase tracking-wider text-amber-700">Promoción:</span>
-            <b className="font-extrabold text-[#0B1B4A]">{nombrePromo(promo)}</b>
+            <b className="font-extrabold text-[#0B1D3A]">{nombrePromo(promo)}</b>
             <span className="text-slate-500"> · {visibles.length} {visibles.length === 1 ? "producto" : "productos"}</span>
           </p>
           <button
@@ -133,18 +148,6 @@ export default function CatalogoSection({
           <Destello size={10} color="#FDE68A" className="pocha-brillo absolute right-24 top-1.5 hidden sm:block" />
         </div>
       )}
-      <div className="mb-4 flex items-center justify-between gap-3">
-        <h2 className="pocha-marca flex flex-wrap items-center gap-x-2 text-xl font-extrabold text-[#0B1B4A]">
-          {categoria === "Todos" ? "Catálogo" : categoria}
-          {estado === "listo" && <span className="rounded-full bg-sky-100 px-2.5 py-0.5 font-sans text-xs font-bold text-blue-900">{visibles.length} productos</span>}
-        </h2>
-        <select value={orden} onChange={(e) => setOrden(e.target.value)} aria-label="Ordenar productos" className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:border-sky-300 focus:outline-none focus:ring-4 focus:ring-amber-300/60">
-          <option value="destacados">Destacados</option>
-          <option value="menor">Menor precio</option>
-          <option value="mayor">Mayor precio</option>
-        </select>
-      </div>
-
       {estado === "cargando" ? (
         <p role="status" className="animate-pulse py-16 text-center font-semibold text-blue-800">Cargando productos...</p>
       ) : estado === "error" ? (
