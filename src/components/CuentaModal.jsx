@@ -1,10 +1,10 @@
 // src/components/CuentaModal.jsx
-// Modal de cuenta (split-card): iniciar sesión / crear cuenta / Google, y para clientes con sesión "Mis pedidos" y "Mis datos".
+// Modal de cuenta (split-card): iniciar sesión / crear cuenta / Google.
+// MisPedidos y MisDatos se exportan para la página de Configuración (ConfiguracionPage.jsx).
 import { useEffect, useState } from "react";
 import { X, Loader2, LogOut, Mail, Lock, Eye, EyeOff, User, Phone, ShoppingBag, Heart, Sparkles } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabase";
-import { Seguridad, Tarjetas } from "./CuentaSeguridad";
 
 const AZUL = "#0B1D3A";
 const btn = "rounded-xl bg-amber-400 text-slate-900 font-bold px-5 py-3 transition hover:bg-amber-300 focus:outline-none focus:ring-4 focus:ring-blue-300 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed";
@@ -26,20 +26,6 @@ function Aviso({ tipo = "error", children }) {
   if (!children) return null;
   const estilo = tipo === "ok" ? "bg-green-50 text-green-800 border-green-200" : "bg-red-50 text-red-700 border-red-200";
   return <p role={tipo === "ok" ? "status" : "alert"} className={`rounded-xl border px-3 py-2 text-sm ${estilo}`}>{children}</p>;
-}
-
-// Pestañas compactas (pedidos, datos, seguridad, tarjetas)
-function Pestanas({ valor, cambiar, opciones }) {
-  return (
-    <div role="tablist" className="flex gap-1 rounded-xl bg-slate-100 p-1">
-      {opciones.map(([id, texto]) => (
-        <button key={id} type="button" role="tab" aria-selected={valor === id} onClick={() => cambiar(id)}
-          className={`flex-1 rounded-lg px-1.5 py-2 text-sm font-bold transition ${valor === id ? "bg-white text-blue-800 shadow" : "text-slate-600 hover:text-blue-800"}`}>
-          {texto}
-        </button>
-      ))}
-    </div>
-  );
 }
 
 // Selector tipo píldora (Iniciar sesión / Crear cuenta)
@@ -199,7 +185,7 @@ function Acceso() {
 }
 
 // ---------- Mis pedidos ----------
-function MisPedidos() {
+export function MisPedidos() {
   const [estado, setEstado] = useState("cargando"); // cargando | listo | error
   const [pedidos, setPedidos] = useState([]);
   const [intento, setIntento] = useState(0);
@@ -263,7 +249,7 @@ function MisPedidos() {
 }
 
 // ---------- Mis datos (perfil y datos de envío) ----------
-function MisDatos() {
+export function MisDatos() {
   const { user, perfil, actualizarPerfil } = useAuth();
   const [f, setF] = useState({ nombre: "", telefono: "", direccion: "" });
   const [error, setError] = useState("");
@@ -397,7 +383,6 @@ function PanelMarca({ conSesion }) {
 // ---------- Modal ----------
 export default function CuentaModal({ cerrar }) {
   const { user, perfil, cargando, cerrarSesion } = useAuth();
-  const [vista, setVista] = useState("pedidos"); // pedidos | datos | seguridad | tarjetas
 
   useEffect(() => {
     const alTeclear = (e) => { if (e.key === "Escape") cerrar(); };
@@ -432,17 +417,13 @@ export default function CuentaModal({ cerrar }) {
             ) : cargando ? (
               <p className="flex items-center gap-2 py-6 text-sm text-slate-500"><Loader2 size={18} className="animate-spin" />Cargando…</p>
             ) : user ? (
-              <>
-                <p className="-mt-2 text-sm text-slate-500 md:text-center">{user.email}</p>
-                <Pestanas valor={vista} cambiar={setVista} opciones={[["pedidos", "Mis pedidos"], ["datos", "Mis datos"], ["seguridad", "Seguridad"], ["tarjetas", "Tarjetas"]]} />
-                {vista === "pedidos" && <MisPedidos />}
-                {vista === "datos" && <MisDatos />}
-                {vista === "seguridad" && <Seguridad />}
-                {vista === "tarjetas" && <Tarjetas />}
-                <button onClick={async () => { await cerrarSesion(); cerrar(); }} className="flex items-center gap-2 text-sm font-semibold text-blue-700 underline">
-                  <LogOut size={16} />Cerrar sesión
+              // Solo se ve si algo pide iniciar sesión con una sesión ya abierta (p. ej. token vencido)
+              <div className="space-y-3 md:text-center">
+                <p className="text-sm text-slate-600">Tienes una sesión abierta como <b>{user.email}</b>. Si expiró, ciérrala y vuelve a entrar.</p>
+                <button type="button" onClick={cerrarSesion} className={`${btn} inline-flex items-center gap-2`}>
+                  <LogOut size={18} />Cerrar sesión
                 </button>
-              </>
+              </div>
             ) : (
               <Acceso />
             )}

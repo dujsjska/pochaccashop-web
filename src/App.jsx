@@ -3,13 +3,14 @@ import { Truck, CreditCard, PackageCheck, RefreshCw, CheckCircle2 } from "lucide
 import PromocionesSection from "./PromocionesSection";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import CuentaModal from "./components/CuentaModal";
+import ConfiguracionPage from "./components/ConfiguracionPage";
 import HeaderBar from "./components/HeaderBar";
 import HeroCampanas from "./components/HeroCampanas";
 import CategoriasGrid from "./components/CategoriasGrid";
 import CatalogoSection from "./components/CatalogoSection";
 import { Modal } from "./components/VistaRapidaModal";
 import ProductoDetallePage from "./components/ProductoDetallePage";
-import useRuta, { rutaCategoria, rutaProducto, alClicEnlace } from "./hooks/useRuta";
+import useRuta, { rutaCategoria, rutaProducto, alClicEnlace, RUTA_CONFIGURACION } from "./hooks/useRuta";
 import CarritoDrawer, { AvisoPago, useCheckout } from "./components/CarritoDrawer";
 import useProductos, { cantidadEnCarrito } from "./hooks/useProductos";
 import { ENVIO_GRATIS, COSTO_ENVIO, CLAVE_CARRITO, CONTACTO, POLITICAS, mxn, leerCarrito, btn } from "./config/tienda";
@@ -29,7 +30,7 @@ function DatosContacto() {
 }
 
 function Tienda() {
-  const { user, perfil, getToken } = useAuth();
+  const { user, perfil, getToken, cerrarSesion } = useAuth();
   const [busqueda, setBusqueda] = useState("");
   const [carrito, setCarrito] = useState(leerCarrito); // { idProducto: cantidad }
   const { productos, estado, recargar } = useProductos();
@@ -41,11 +42,11 @@ function Tienda() {
   const [politica, setPolitica] = useState(null);
   const [promo, setPromo] = useState(null);
 
-  // Rutas internas: /, /categoria/:nombre y /producto/:id
+  // Rutas internas: /, /categoria/:nombre, /producto/:id y /cuenta/configuracion
   const { ruta, navegar, volver } = useRuta();
   const destino = useRef(null); // sección a la que hay que bajar después de cambiar de vista
   const ultimaCategoria = useRef("Todos"); // el catálogo oculto conserva su filtro mientras se ve un producto
-  if (ruta.vista !== "producto") ultimaCategoria.current = ruta.vista === "categoria" ? ruta.valor : "Todos";
+  if (ruta.vista === "inicio" || ruta.vista === "categoria") ultimaCategoria.current = ruta.vista === "categoria" ? ruta.valor : "Todos";
   const categoria = ultimaCategoria.current;
   const producto = ruta.vista === "producto" ? productos.find((p) => String(p.id) === ruta.valor) : null;
 
@@ -139,7 +140,10 @@ function Tienda() {
   const buscar = () => { if (busqueda.trim()) setPromo(null); irCatalogo(); };
   const limpiarFiltros = () => { setBusqueda(""); setPromo(null); if (categoria !== "Todos") irCatalogo(); };
   const irInicio = () => irA("/");
-  const irContacto = () => bajarA(contacto);
+  const enConfiguracion = ruta.vista === "configuracion";
+  const irContacto = () => (enConfiguracion ? irA("/", contacto) : bajarA(contacto));
+  const irConfiguracion = () => irA(RUTA_CONFIGURACION);
+  const salir = async () => { await cerrarSesion(); if (enConfiguracion) irInicio(); };
   const menu = [["Inicio", irInicio], ["Productos", irCatalogo], ["Contacto", irContacto]];
 
   return (
@@ -157,7 +161,9 @@ function Tienda() {
         busqueda={busqueda}
         setBusqueda={cambiarBusqueda}
         onBuscar={buscar}
-        onCuenta={() => setCuentaAbierta(true)}
+        onCuenta={() => pedirCuenta()}
+        onConfiguracion={irConfiguracion}
+        onCerrarSesion={salir}
         onCarrito={() => setAbierto(true)}
         onInicio={irInicio}
         menu={menu}
@@ -180,7 +186,7 @@ function Tienda() {
       )}
 
       {/* Se oculta (no se desmonta) para que "Atrás" regrese al mismo punto */}
-      <div hidden={ruta.vista === "producto"}>
+      <div hidden={ruta.vista === "producto" || enConfiguracion}>
         <CatalogoSection
           productos={productos}
           estado={estado}
@@ -217,31 +223,38 @@ function Tienda() {
         />
       )}
 
-      <section className="mx-auto max-w-3xl px-4 py-12 text-center">
-        <h2 className="text-2xl font-extrabold">Sobre PochaccaShop</h2>
-        <p className="mt-3 leading-relaxed text-slate-600">PochaccaShop nace de la trayectoria de POCHACCA2013, nuestra tienda MercadoLíder Gold con más de 10,000 ventas. Esa experiencia atendiendo clientes en México es la base de nuestro compromiso: variedad de productos útiles, calidad y atención en cada pedido.</p>
-      </section>
+      {enConfiguracion && (
+        <ConfiguracionPage onVolver={volver} onInicio={irInicio} onEntrar={() => pedirCuenta()} onCerrarSesion={salir} />
+      )}
 
-      <section className="bg-lime-100">
-        <div className="mx-auto grid max-w-7xl gap-6 px-4 py-8 text-center sm:grid-cols-2 lg:grid-cols-4">
-          {[[Truck, "Información de envíos", "Envíos rápidos y rastreables a todo el país."],
-            [CreditCard, "Información de pagos", "Múltiples métodos de pago 100% protegidos."],
-            [PackageCheck, "Información de compra", "Respaldo de +10,000 ventas concretadas."],
-            [RefreshCw, "Información de cambios", "Garantía y atención directa en cada pedido."]].map(([Icono, titulo, texto]) => (
-            <div key={titulo}>
-              <Icono size={32} className="mx-auto text-blue-800" />
-              <h3 className="mt-2 font-extrabold">{titulo}</h3>
-              <p className="text-sm text-slate-700">{texto}</p>
-            </div>
-          ))}
-        </div>
-      </section>
+      {/* Secciones informativas: ocultas en Configuración */}
+      <div hidden={enConfiguracion}>
+        <section className="mx-auto max-w-3xl px-4 py-12 text-center">
+          <h2 className="text-2xl font-extrabold">Sobre PochaccaShop</h2>
+          <p className="mt-3 leading-relaxed text-slate-600">PochaccaShop nace de la trayectoria de POCHACCA2013, nuestra tienda MercadoLíder Gold con más de 10,000 ventas. Esa experiencia atendiendo clientes en México es la base de nuestro compromiso: variedad de productos útiles, calidad y atención en cada pedido.</p>
+        </section>
 
-      <section ref={contacto} className="scroll-mt-44 px-4 py-10 text-center sm:scroll-mt-32">
-        <h2 className="mb-2 text-2xl font-extrabold">Contacto</h2>
-        <p className="mb-3 text-slate-600">¿Dudas sobre un producto o tu pedido? Con gusto te atendemos.</p>
-        <DatosContacto />
-      </section>
+        <section className="bg-lime-100">
+          <div className="mx-auto grid max-w-7xl gap-6 px-4 py-8 text-center sm:grid-cols-2 lg:grid-cols-4">
+            {[[Truck, "Información de envíos", "Envíos rápidos y rastreables a todo el país."],
+              [CreditCard, "Información de pagos", "Múltiples métodos de pago 100% protegidos."],
+              [PackageCheck, "Información de compra", "Respaldo de +10,000 ventas concretadas."],
+              [RefreshCw, "Información de cambios", "Garantía y atención directa en cada pedido."]].map(([Icono, titulo, texto]) => (
+              <div key={titulo}>
+                <Icono size={32} className="mx-auto text-blue-800" />
+                <h3 className="mt-2 font-extrabold">{titulo}</h3>
+                <p className="text-sm text-slate-700">{texto}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+
+        <section ref={contacto} className="scroll-mt-44 px-4 py-10 text-center sm:scroll-mt-32">
+          <h2 className="mb-2 text-2xl font-extrabold">Contacto</h2>
+          <p className="mb-3 text-slate-600">¿Dudas sobre un producto o tu pedido? Con gusto te atendemos.</p>
+          <DatosContacto />
+        </section>
+      </div>
 
       <footer className="bg-slate-900 text-slate-300">
         <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 text-sm md:grid-cols-4">

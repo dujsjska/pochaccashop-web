@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Search, ChevronRight } from "lucide-react";
+import { useEffect, useRef, useState } from "react";
+import { Search, ChevronRight, Settings, LogOut } from "lucide-react";
 import { alClicEnlace } from "../hooks/useRuta";
 
 /* ---------- Detalles decorativos ---------- */
@@ -82,15 +82,41 @@ const SvgBolsa = (
  *  piezas             → conteo real de artículos del carrito
  *  busqueda, setBusqueda
  *  onBuscar           → Enter o clic en la lupa (baja al catálogo)
- *  onCuenta           → abre CuentaModal
+ *  onCuenta           → sin sesión: abre CuentaModal (con sesión se muestra el menú)
+ *  onConfiguracion    → abre la página /cuenta/configuracion
+ *  onCerrarSesion     → cierra la sesión
  *  onCarrito          → abre el carrito
  *  onInicio           → scroll al inicio al tocar el logo
  *  menu               → [[texto, accion], ...] para la barra secundaria
  */
-export default function HeaderBar({ user, perfil, piezas = 0, busqueda, setBusqueda, onBuscar, onCuenta, onCarrito, onInicio, menu = [] }) {
+export default function HeaderBar({ user, perfil, piezas = 0, busqueda, setBusqueda, onBuscar, onCuenta, onConfiguracion, onCerrarSesion, onCarrito, onInicio, menu = [] }) {
   const nombre = user ? (perfil?.nombre || user.email || "").split(/[\s@]/)[0] : "";
   const titulo = user ? `Hola, ${nombre || "de nuevo"}` : "Iniciar sesión";
   const textoPiezas = piezas > 99 ? "99+" : String(piezas);
+
+  const nombreCompleto = user ? perfil?.nombre || user.user_metadata?.nombre || user.user_metadata?.full_name || nombre : "";
+
+  // Menú rápido de cuenta: se cierra con clic fuera, Escape, botón Atrás o al perder la sesión
+  const [menuCuenta, setMenuCuenta] = useState(false);
+  const zonaBotones = useRef(null);
+  const botonCuenta = useRef(null);
+  useEffect(() => { setMenuCuenta(false); }, [user?.id]);
+  useEffect(() => {
+    if (!menuCuenta) return;
+    const cerrar = () => setMenuCuenta(false);
+    const alPulsar = (e) => { if (!zonaBotones.current?.contains(e.target)) cerrar(); };
+    const alTeclear = (e) => { if (e.key === "Escape") { cerrar(); botonCuenta.current?.focus(); } };
+    document.addEventListener("pointerdown", alPulsar);
+    document.addEventListener("keydown", alTeclear);
+    window.addEventListener("popstate", cerrar);
+    return () => {
+      document.removeEventListener("pointerdown", alPulsar);
+      document.removeEventListener("keydown", alTeclear);
+      window.removeEventListener("popstate", cerrar);
+    };
+  }, [menuCuenta]);
+  const elegir = (accion) => () => { setMenuCuenta(false); accion?.(); };
+  const opcion = "flex w-full items-center gap-3 rounded-xl px-3 py-2.5 text-left text-sm font-semibold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60";
 
   const glassBase =
     "group relative flex min-w-0 items-center overflow-hidden rounded-full border backdrop-blur-md transition duration-200 " +
@@ -156,12 +182,15 @@ export default function HeaderBar({ user, perfil, piezas = 0, busqueda, setBusqu
           </form>
 
           {/* ---- Botones ---- */}
-          <div className="ml-auto flex min-w-0 items-center gap-2 sm:gap-3">
+          <div ref={zonaBotones} className="relative ml-auto flex min-w-0 items-center gap-2 sm:gap-3">
             {/* Cuenta */}
             <button
+              ref={botonCuenta}
               type="button"
-              onClick={onCuenta}
-              aria-label={user ? "Mi cuenta y mis pedidos" : "Iniciar sesión o crear cuenta"}
+              onClick={() => { if (user) setMenuCuenta((v) => !v); else onCuenta?.(); }}
+              aria-label={user ? "Menú de mi cuenta" : "Iniciar sesión o crear cuenta"}
+              aria-expanded={user ? menuCuenta : undefined}
+              aria-controls={user && menuCuenta ? "menu-cuenta" : undefined}
               className={`${glassBase} h-12 gap-2 border-sky-200/60 px-2.5 focus-visible:ring-sky-300/50 sm:h-14 sm:gap-3 sm:px-4 lg:min-w-[15rem]`}
               style={{
                 background: "linear-gradient(160deg, rgba(96,165,250,.30) 0%, rgba(30,64,175,.35) 55%, rgba(12,30,90,.55) 100%)",
@@ -180,6 +209,18 @@ export default function HeaderBar({ user, perfil, piezas = 0, busqueda, setBusqu
               <ChevronRight size={20} aria-hidden="true" className="hidden shrink-0 text-white transition group-hover:translate-x-0.5 sm:block" />
               <Destello className="bottom-0.5 right-2 pocha-brillo" size={10} />
             </button>
+
+            {user && menuCuenta && (
+              <div id="menu-cuenta" className="absolute right-0 top-full z-40 mt-3 w-64 rounded-2xl border border-slate-200 bg-white p-2 shadow-xl">
+                <p className="truncate border-b border-slate-100 px-3 pb-2.5 pt-1.5 text-base font-extrabold text-[#0B1D3A]">{nombreCompleto}</p>
+                <button type="button" onClick={elegir(onConfiguracion)} className={`${opcion} mt-1 text-slate-700 hover:bg-amber-50 hover:text-blue-900`}>
+                  <Settings size={18} aria-hidden="true" />Configuración
+                </button>
+                <button type="button" onClick={elegir(onCerrarSesion)} className={`${opcion} text-red-700 hover:bg-red-50`}>
+                  <LogOut size={18} aria-hidden="true" />Cerrar sesión
+                </button>
+              </div>
+            )}
 
             {/* Carrito */}
             <button
