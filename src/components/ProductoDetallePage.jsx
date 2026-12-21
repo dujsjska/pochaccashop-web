@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ShoppingBag, Truck, Star, Loader2 } from "lucide-react";
+import { ArrowLeft, ShoppingBag, Truck, Star, Loader2, ShieldCheck, PackageCheck, MessageCircle } from "lucide-react";
 import { Galeria, Cantidad } from "./VistaRapidaModal";
 import { InsigniaStock } from "./ProductoCard";
 import { Corazon, Huellita } from "./Kawaii";
@@ -8,6 +8,8 @@ import { infoStock } from "../hooks/useProductos";
 import { alClicEnlace, rutaCategoria } from "../hooks/useRuta";
 import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabase";
+import Carruseles from "./Carruseles";
+import { SelectorFotos, FotosResena, subirFotos, borrarFotos } from "./ResenaFotos";
 
 const enlace = "rounded hover:text-blue-900 hover:underline focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60";
 const foco = "focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60";
@@ -34,7 +36,7 @@ function useResenas(productoId) {
     if (!supabase) return setEstado("error");
     const { data, error } = await supabase
       .from("resenas")
-      .select("id, user_id, autor_nombre, estrellas, comentario, created_at")
+      .select("id, user_id, autor_nombre, estrellas, comentario, imagenes, created_at")
       .eq("producto_id", productoId)
       .order("created_at", { ascending: false });
     if (error) return setEstado("error");
@@ -46,21 +48,51 @@ function useResenas(productoId) {
   return { lista, estado, cargar };
 }
 
+function useFicha(productoId) {
+  const [ficha, setFicha] = useState({});
+  useEffect(() => {
+    if (!productoId || !supabase) return;
+    supabase.from("productos").select("caracteristicas, variantes").eq("id", productoId).maybeSingle()
+      .then(({ data }) => setFicha(data ?? {}));
+  }, [productoId]);
+  const lista = (v) => (Array.isArray(v) ? v : []);
+  return {
+    secciones: lista(ficha.caracteristicas).filter((s) => lista(s?.items).length),
+    variantes: lista(ficha.variantes).filter((v) => v?.nombre && v?.imagen),
+  };
+}
+
 function FormResena({ productoId, userId, mia, recargar }) {
   const [estrellas, setEstrellas] = useState(mia?.estrellas ?? 0);
   const [texto, setTexto] = useState(mia?.comentario ?? "");
   const [enviando, setEnviando] = useState(false);
   const [aviso, setAviso] = useState("");
 
+  const [fotos, setFotos] = useState(() => (mia?.imagenes ?? []).map((url) => ({ url })));
+  const [procesando, setProcesando] = useState(false);
+
   const publicar = async (e) => {
     e.preventDefault();
     if (!estrellas) return setAviso("Elige de 1 a 5 estrellas.");
     if (texto.trim().length < 3) return setAviso("Escribe tu opinión (mínimo 3 caracteres).");
     setEnviando(true);
+    let nuevas;
+    try {
+      nuevas = await subirFotos(fotos.filter((f) => f.blob).map((f) => f.blob), userId);
+    } catch {
+      setEnviando(false);
+      return setAviso("No pudimos subir tus fotos. Inténtalo de nuevo.");
+    }
+    const imagenes = [...fotos.filter((f) => !f.blob).map((f) => f.url), ...nuevas];
     const { error } = await supabase.from("resenas").upsert(
-      { producto_id: productoId, user_id: userId, estrellas, comentario: texto.trim() },
+      { producto_id: productoId, user_id: userId, estrellas, comentario: texto.trim(), imagenes },
       { onConflict: "producto_id,user_id" },
     );
+    if (error) await borrarFotos(nuevas);
+    else {
+      await borrarFotos((mia?.imagenes ?? []).filter((u) => !imagenes.includes(u)));
+      setFotos(imagenes.map((url) => ({ url })));
+    }
     setEnviando(false);
     if (error) return setAviso("No pudimos publicar tu opinión. Inténtalo de nuevo.");
     setAviso("Opinión publicada.");
@@ -72,6 +104,7 @@ function FormResena({ productoId, userId, mia, recargar }) {
     const { error } = await supabase.from("resenas").delete().eq("id", mia.id);
     setEnviando(false);
     if (error) return setAviso("No pudimos eliminar tu opinión.");
+    await borrarFotos(mia.imagenes ?? []);
     recargar();
   };
 
@@ -86,21 +119,24 @@ function FormResena({ productoId, userId, mia, recargar }) {
         ))}
       </div>
       <textarea value={texto} onChange={(e) => { setTexto(e.target.value); setAviso(""); }} rows={3} maxLength={1000} aria-label="Tu comentario" placeholder="¿Qué te pareció el producto?" className={`w-full rounded-xl border border-slate-300 bg-white p-3 text-sm ${foco}`} />
+      <SelectorFotos fotos={fotos} setFotos={setFotos} avisar={setAviso} ocupado={procesando || enviando} setOcupado={setProcesando} />
       {aviso && <p role="status" className="text-sm text-slate-700">{aviso}</p>}
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={enviando} className={`${boton} bg-[#0B1D3A] text-white`}>{enviando ? "Guardando…" : mia ? "Guardar cambios" : "Publicar"}</button>
+        <button type="submit" disabled={enviando || procesando} className={`${boton} bg-[#0B1D3A] text-white`}>{enviando ? "Guardando…" : mia ? "Guardar cambios" : "Publicar"}</button>
         {mia && <button type="button" onClick={borrar} disabled={enviando} className={`text-sm font-semibold text-red-700 underline ${foco}`}>Eliminar</button>}
       </div>
     </form>
   );
 }
 
-export default function ProductoDetallePage({ p, sinCatalogo, enCarrito, agregar, onVolver, onInicio, onCategoria, onReintentar, onComprar, onCuenta }) {
+export default function ProductoDetallePage({ p, sinCatalogo, enCarrito, agregar, onVolver, onInicio, onCategoria, onReintentar, onComprar, onCuenta, productos, onVerProducto, onTodos }) {
   const [n, setN] = useState(1);
   const [verMas, setVerMas] = useState(false);
   const opiniones = useRef(null);
   const { user } = useAuth();
   const { lista, estado, cargar } = useResenas(p?.id);
+  const { secciones, variantes } = useFicha(p?.id);
+  const [variante, setVariante] = useState(null);
 
   if (!p) {
     return (
@@ -138,7 +174,11 @@ export default function ProductoDetallePage({ p, sinCatalogo, enCarrito, agregar
 
       <article className="grid overflow-hidden rounded-[28px] border border-slate-200 bg-white shadow-[0_16px_40px_-24px_rgba(11,29,58,.4)] md:grid-cols-[1.15fr_1fr]">
         <div className="min-w-0 md:border-r md:border-slate-100">
-          <Galeria p={p} alto="h-80 sm:h-[30rem]" />
+          <Galeria
+            key={variante?.imagen ?? "base"}
+            p={variante ? { ...p, imagenes: [variante.imagen, ...(p.imagenes ?? []).filter((u) => u !== variante.imagen)] } : p}
+            alto="h-80 sm:h-[30rem]"
+          />
         </div>
         <div className="flex min-w-0 flex-col gap-4 p-5 sm:p-8">
           <p className="flex items-center gap-1.5 text-sm font-bold text-blue-700"><Huellita size={14} />{p.categoria}</p>
@@ -152,9 +192,24 @@ export default function ProductoDetallePage({ p, sinCatalogo, enCarrito, agregar
           </button>
           <div>
             {p.antes && <s className="text-slate-400">{mxn(p.antes)}</s>}
-            <p className="text-4xl font-extrabold text-[#0B1D3A]">{mxn(p.precio)}</p>
+            <p className="flex flex-wrap items-center gap-3 text-4xl font-extrabold text-[#0B1D3A]">
+              {mxn(p.precio)}
+              {p.antes > p.precio && <span className="rounded-full bg-amber-300 px-3 py-1 text-sm">-{Math.round((1 - p.precio / p.antes) * 100)}%</span>}
+            </p>
             {p.antes && <p className="flex items-center gap-1 text-sm font-semibold text-green-700"><Corazon size={12} />Ahorras {mxn(p.antes - p.precio)}</p>}
           </div>
+          {variantes.length > 0 && (
+            <div>
+              <p className="text-sm text-slate-600">Modelo: <b className="text-[#0B1D3A]">{variante?.nombre ?? "elige para ver su foto"}</b></p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {variantes.map((v) => (
+                  <button key={v.nombre} onClick={() => setVariante(v)} aria-label={v.nombre} aria-pressed={variante?.nombre === v.nombre} className={`rounded-xl border-2 p-1 ${variante?.nombre === v.nombre ? "border-[#0B1D3A]" : "border-slate-200"} ${foco}`}>
+                    <img src={v.imagen} alt="" className="h-14 w-14 object-contain" />
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
           <div className="flex gap-3 rounded-2xl bg-sky-50 p-4 text-sm text-slate-700">
             <Truck size={20} className="shrink-0 text-blue-800" aria-hidden="true" />
             <div>
@@ -172,8 +227,34 @@ export default function ProductoDetallePage({ p, sinCatalogo, enCarrito, agregar
               <ShoppingBag size={18} aria-hidden="true" />{info.agotado ? "Agotado" : "Agregar al carrito"}
             </button>
           </div>
+          <ul className="grid grid-cols-3 gap-2 border-t border-slate-100 pt-4 text-center text-xs font-semibold text-slate-600">
+            {[[ShieldCheck, "Pagos seguros"], [PackageCheck, "Envío protegido"], [MessageCircle, "Atención directa"]].map(([Icono, texto]) => (
+              <li key={texto}><Icono size={22} className="mx-auto mb-1 text-blue-800" aria-hidden="true" />{texto}</li>
+            ))}
+          </ul>
         </div>
       </article>
+
+      {secciones.length > 0 && (
+        <section className={tarjeta}>
+          <h2 className="text-xl font-extrabold text-[#0B1D3A]">Características del producto</h2>
+          <div className="mt-4 grid items-start gap-6 md:grid-cols-2">
+            {secciones.map((s, i) => (
+              <table key={i} className="w-full overflow-hidden rounded-2xl text-left text-sm">
+                <caption className="mb-2 text-left font-extrabold text-[#0B1D3A]">{s.titulo}</caption>
+                <tbody>
+                  {s.items.map((it, k) => (
+                    <tr key={k} className="odd:bg-slate-100 even:bg-white">
+                      <th scope="row" className="w-2/5 px-3 py-2 font-semibold text-slate-700">{it.nombre}</th>
+                      <td className="break-words px-3 py-2 text-slate-600">{it.valor}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            ))}
+          </div>
+        </section>
+      )}
 
       {(p.desc || p.sku) && (
         <section className={tarjeta}>
@@ -188,6 +269,8 @@ export default function ProductoDetallePage({ p, sinCatalogo, enCarrito, agregar
           {larga && <button onClick={() => setVerMas((v) => !v)} aria-expanded={verMas} className={`mt-3 rounded font-bold text-blue-800 hover:underline ${foco}`}>{verMas ? "Ver menos" : "Ver más"}</button>}
         </section>
       )}
+
+      <Carruseles actual={p} productos={productos} onVer={onVerProducto} onTodos={onTodos} />
 
       <section ref={opiniones} className={`${tarjeta} scroll-mt-44 sm:scroll-mt-32`}>
         <h2 className="text-xl font-extrabold text-[#0B1D3A]">Opiniones</h2>
@@ -236,6 +319,7 @@ export default function ProductoDetallePage({ p, sinCatalogo, enCarrito, agregar
                     <time dateTime={r.created_at} className="text-xs text-slate-500">{fecha(r.created_at)}</time>
                   </div>
                   <p className="mt-1 whitespace-pre-line break-words text-slate-700">{r.comentario}</p>
+                  <FotosResena urls={r.imagenes} />
                 </li>
               ))}
             </ul>

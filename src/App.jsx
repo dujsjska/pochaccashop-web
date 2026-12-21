@@ -211,6 +211,9 @@ function Tienda() {
           onReintentar={recargar}
           onComprar={comprarAhora}
           onCuenta={() => pedirCuenta()}
+          productos={productos}
+          onVerProducto={(prod) => { verProducto(prod); window.scrollTo(0, 0); }}
+          onTodos={irCatalogo}
         />
       )}
 
