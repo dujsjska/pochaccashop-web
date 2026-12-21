@@ -189,8 +189,8 @@ function Acceso() {
           <ShoppingBag size={22} aria-hidden="true" />
         </span>
         <p className="text-sm text-slate-700">
-          <span className="block">¿Prefieres no registrarte?</span>
-          Puedes comprar como invitado desde tu carrito.
+          <span className="block">Para comprar y opinar necesitas una cuenta.</span>
+          Tu carrito se guarda mientras inicias sesión.
         </p>
       </div>
     </div>

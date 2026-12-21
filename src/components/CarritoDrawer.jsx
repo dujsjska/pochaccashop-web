@@ -119,7 +119,7 @@ function PedidoConfirmado({ pedido, seguir, avisar }) {
  *  - lo escrito en el formulario sobreviva a cerrar y reabrir el carrito (igual que antes),
  *  - App pueda mostrar <AvisoPago> y reiniciar `pedidoCreado` cuando se agrega un producto.
  */
-export function useCheckout({ user, perfil, getToken, items, setCarrito, recargar }) {
+export function useCheckout({ user, perfil, getToken, items, setCarrito, recargar, pedirCuenta }) {
   const [metodoPago, setMetodoPago] = useState("spei"); // spei | mp
   const [cliente, setCliente] = useState({ nombre: "", telefono: "", correo: "" });
   const [enviando, setEnviando] = useState(false);
@@ -170,6 +170,7 @@ export function useCheckout({ user, perfil, getToken, items, setCarrito, recarga
   // Tarjeta / OXXO → /api/crear-pago (redirige al checkout de Mercado Pago)
   const confirmarPedido = async () => {
     if (enviando) return;
+    if (!user) return pedirCuenta(); // comprar requiere cuenta
     const nombre = cliente.nombre.replace(/\s+/g, " ").trim();
     const telefono = cliente.telefono.replace(/\D/g, "");
     const correo = cliente.correo.trim();
@@ -183,10 +184,11 @@ export function useCheckout({ user, perfil, getToken, items, setCarrito, recarga
     setErrorPedido("");
     let redirigiendo = false;
     try {
-      const token = await getToken(); // null si compra como invitado
+      const token = await getToken();
+      if (!token) { pedirCuenta(); return; } // sesión vencida
       const resp = await fetch(esMP ? "/api/crear-pago" : "/api/crear-pedido", {
         method: "POST",
-        headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
         body: JSON.stringify({
           cliente_nombre: nombre,
           cliente_telefono: telefono,
@@ -228,6 +230,7 @@ export function useCheckout({ user, perfil, getToken, items, setCarrito, recarga
     pedidoCreado, setPedidoCreado,
     avisoPago, setAvisoPago,
     confirmarPedido,
+    conSesion: Boolean(user),
   };
 }
 
@@ -241,7 +244,7 @@ export default function CarritoDrawer({
 
   const {
     metodoPago, setMetodoPago, esMP, cliente, setCliente, enviando,
-    errorPedido, setErrorPedido, pedidoCreado, setPedidoCreado, confirmarPedido,
+    errorPedido, setErrorPedido, pedidoCreado, setPedidoCreado, confirmarPedido, conSesion,
   } = checkout;
   const confirmacion = pedidoCreado && items.length === 0;
 
@@ -356,7 +359,7 @@ export default function CarritoDrawer({
                 </p>
                 {errorPedido && <p role="alert" className="text-sm text-red-600">{errorPedido}</p>}
                 <button className={`${btn} w-full`} onClick={confirmarPedido} disabled={enviando} aria-busy={enviando}>
-                  {enviando
+                  {!conSesion ? "Inicia sesión para comprar" : enviando
                     ? (esMP ? "Redirigiendo a Mercado Pago..." : "Enviando pedido...")
                     : (esMP ? `Pagar ${mxn(total)} con Mercado Pago` : `Confirmar pedido por ${mxn(total)}`)}
                 </button>

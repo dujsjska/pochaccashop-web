@@ -55,8 +55,19 @@ function Tienda() {
   const envio = subtotal === 0 || subtotal >= ENVIO_GRATIS ? 0 : COSTO_ENVIO;
   const total = subtotal + envio;
 
+  // Comprar y opinar requieren cuenta. `trasEntrar` es lo que sigue al iniciar sesión desde el modal
+  const trasEntrar = useRef(null);
+  const pedirCuenta = (despues = () => {}) => { trasEntrar.current = despues; setCuentaAbierta(true); };
+  const cerrarCuenta = () => { trasEntrar.current = null; setCuentaAbierta(false); };
+  useEffect(() => {
+    if (!user || !trasEntrar.current) return;
+    const seguir = trasEntrar.current;
+    cerrarCuenta();
+    seguir();
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // Formulario, pedido, aviso de Mercado Pago y envío a /api/crear-pedido o /api/crear-pago
-  const checkout = useCheckout({ user, perfil, getToken, items, setCarrito, recargar });
+  const checkout = useCheckout({ user, perfil, getToken, items, setCarrito, recargar, pedirCuenta });
 
   useEffect(() => {
     try { localStorage.setItem(CLAVE_CARRITO, JSON.stringify(carrito)); } catch {}
@@ -69,7 +80,7 @@ function Tienda() {
   }, [toast]);
 
   useEffect(() => {
-    const esc = (e) => { if (e.key === "Escape") { setAbierto(false); setCuentaAbierta(false); setPolitica(null); } };
+    const esc = (e) => { if (e.key === "Escape") { setAbierto(false); trasEntrar.current = null; setCuentaAbierta(false); setPolitica(null); } };
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   }, []);
@@ -89,6 +100,12 @@ function Tienda() {
       return { ...c, [p.id]: Math.min(p.stock, actual + cantidad) };
     });
     setToast(cantidad < n ? `Solo quedaban ${cantidad}: se agregaron ${cantidad} de ${p.nombre}` : `Agregado: ${p.nombre}`);
+  };
+  // Primero se agrega (el carrito local sobrevive a la redirección de Google) y luego se abre el carrito
+  const comprarAhora = (p, n) => {
+    if (n > 0) agregar(p, n);
+    const abrir = () => setAbierto(true);
+    if (user) abrir(); else pedirCuenta(abrir);
   };
   const quitar = (id) => setCarrito((c) => { const copia = { ...c }; delete copia[id]; return copia; });
 
@@ -192,6 +209,8 @@ function Tienda() {
           onInicio={irInicio}
           onCategoria={elegirCategoria}
           onReintentar={recargar}
+          onComprar={comprarAhora}
+          onCuenta={() => pedirCuenta()}
         />
       )}
 
@@ -258,7 +277,7 @@ function Tienda() {
         avisar={setToast}
       />
 
-      {cuentaAbierta && <CuentaModal cerrar={() => setCuentaAbierta(false)} />}
+      {cuentaAbierta && <CuentaModal cerrar={cerrarCuenta} />}
       {politica && (
         <Modal cerrar={() => setPolitica(null)}>
           <div className="p-8">

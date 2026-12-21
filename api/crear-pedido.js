@@ -104,9 +104,11 @@ export default async function handler(req, res) {
   });
 
   try {
-    const { cliente_nombre, cliente_telefono, cliente_correo, items } = validarEntrada(req.body);
-    // Cliente con sesión (verificado en el servidor) o null si compra como invitado
+    // Comprar requiere cuenta: sin un token válido no se lee ni se escribe nada más
     const user_id = await usuarioDeLaPeticion(req, supabase);
+    if (!user_id) throw new ErrorPedido(401, "Inicia sesión para completar tu compra.");
+
+    const { cliente_nombre, cliente_telefono, cliente_correo, items } = validarEntrada(req.body);
 
     // 1) Lee precios y stock reales desde la base de datos
     const ids = items.map((i) => i.producto_id);
@@ -212,18 +214,13 @@ export default async function handler(req, res) {
       return res.status(e.status).json({ ok: false, error: e.message });
     }
     console.error("crear-pedido:", e);
-    // TEMPORAL: devuelve el detalle del error para depurar. Quitar el bloque `debug` al terminar.
     return res.status(500).json({
       ok: false,
       error: "No se pudo registrar tu pedido. Inténtalo de nuevo.",
-      debug: {
-        name: e?.name,
-        message: e?.message,
-        code: e?.code,
-        details: e?.details,
-        hint: e?.hint,
-        cause: e?.cause?.message,
-      },
+      // El detalle interno solo sale con DEBUG_PAGOS=1, igual que en crear-pago.js
+      ...(process.env.DEBUG_PAGOS === "1"
+        ? { debug: { name: e?.name, message: e?.message, code: e?.code, details: e?.details, hint: e?.hint } }
+        : {}),
     });
   }
 }
