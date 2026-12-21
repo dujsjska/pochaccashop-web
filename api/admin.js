@@ -11,6 +11,7 @@ const COL_CATEGORIA = "categoria_id";
 const MAX_BYTES = 5 * 1024 * 1024; // 5 MB por imagen ya decodificada
 const MAX_FOTOS = 10;
 const LOTE = 100; // ids por consulta .in() para no exceder el largo de la URL
+const BUCKET_RESENAS = "resenas-fotos";
 const TIPOS = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" };
 const SELECT_PRODUCTO = "*, categorias(nombre, slug)";
 
@@ -36,6 +37,28 @@ function salidaProducto(f) {
   const { categorias, ...resto } = f;
   const cat = Array.isArray(categorias) ? categorias[0] : categorias;
   return { ...resto, categoria: cat?.nombre || "" };
+}
+
+// Deja solo filas completas; devuelve null si no queda ninguna
+function limpiarCaracteristicas(lista) {
+  const txt = (v) => String(v ?? "").trim();
+  const secciones = (Array.isArray(lista) ? lista : [])
+    .map((s) => ({
+      titulo: txt(s?.titulo) || "General",
+      items: (Array.isArray(s?.items) ? s.items : [])
+        .map((i) => ({ nombre: txt(i?.nombre), valor: txt(i?.valor) }))
+        .filter((i) => i.nombre && i.valor),
+    }))
+    .filter((s) => s.items.length);
+  return secciones.length ? secciones : null;
+}
+
+// Ruta dentro del bucket a partir de una URL pública (o de una ruta ya relativa). null si es externa.
+function rutaResena(u) {
+  const s = String(u || "").trim();
+  const marca = `/${BUCKET_RESENAS}/`;
+  if (s.includes(marca)) return decodeURIComponent(s.split(marca)[1].split("?")[0]);
+  return s && !/^[a-z]+:/i.test(s) ? s.replace(/^\/+/, "") : null;
 }
 
 async function resolverCategoria(sb, nombre) {
@@ -214,6 +237,9 @@ const acciones = {
       [COL_CATEGORIA]: await resolverCategoria(sb, p.categoria),
     };
 
+    // Si el panel no la envía, se conserva lo que ya está guardado
+    if (p.caracteristicas !== undefined) fila.caracteristicas = limpiarCaracteristicas(p.caracteristicas);
+
     const q = idValido(p.id) ? sb.from("productos").update(fila).eq("id", p.id) : sb.from("productos").insert(fila);
     const guardado = datos(await q.select(SELECT_PRODUCTO).maybeSingle());
     if (!guardado) throw fallo(404, "Producto no encontrado.");
@@ -240,6 +266,37 @@ const acciones = {
       throw fallo(500, error.message);
     }
     return { eliminado: true };
+  },
+
+  async listar_resenas(sb) {
+    const filas = datos(await sb.from("resenas").select("*").order("created_at", { ascending: false }).limit(200)) || [];
+    const ids = [...new Set(filas.map((r) => r.producto_id).filter(Boolean))];
+    const nombres = {};
+    for (const lote of lotes(ids, LOTE)) {
+      for (const p of datos(await sb.from("productos").select("id, nombre").in("id", lote)) || []) nombres[p.id] = p.nombre;
+    }
+    const publica = (u) => (/^https?:/i.test(u) ? u : sb.storage.from(BUCKET_RESENAS).getPublicUrl(u).data.publicUrl);
+    return {
+      resenas: filas.map((r) => ({
+        ...r,
+        producto: nombres[r.producto_id] || "(producto eliminado)",
+        imagenes: (r.imagenes || []).filter(Boolean).map(publica),
+      })),
+    };
+  },
+
+  async eliminar_resena(sb, b) {
+    if (!idValido(b.id)) throw fallo(400, "Falta el id de la reseña.");
+    const r = datos(await sb.from("resenas").select("id, imagenes").eq("id", b.id).maybeSingle());
+    if (!r) throw fallo(404, "La reseña ya no existe.");
+    // Primero las fotos: si fallan, la reseña se conserva y se puede reintentar
+    const rutas = (r.imagenes || []).map(rutaResena).filter(Boolean);
+    if (rutas.length) {
+      const { error } = await sb.storage.from(BUCKET_RESENAS).remove(rutas);
+      if (error) throw fallo(500, `No se pudieron borrar las fotos: ${error.message}`);
+    }
+    datos(await sb.from("resenas").delete().eq("id", b.id));
+    return { eliminada: true };
   },
 
   async subir_imagen(sb, b) {

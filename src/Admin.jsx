@@ -308,6 +308,150 @@ function PedidosTab({ api, avisar, imprimir }) {
   );
 }
 
+/* ───────────────────────── Características ───────────────────────── */
+
+const uid = () => Math.random().toString(36).slice(2);
+const filaVacia = () => ({ id: uid(), nombre: "", valor: "" });
+const seccionNueva = (titulo = "") => ({ id: uid(), titulo, items: [filaVacia()] });
+const SUGERIDAS = ["Características principales", "Peso y dimensiones", "Otros"];
+const leerSecciones = (c) =>
+  (Array.isArray(c) ? c : []).map((s) => ({
+    id: uid(),
+    titulo: s?.titulo || "",
+    items: (Array.isArray(s?.items) ? s.items : []).map((i) => ({ id: uid(), nombre: String(i?.nombre ?? ""), valor: String(i?.valor ?? "") })),
+  }));
+
+function EditorCaracteristicas({ secciones, cambiar }) {
+  const editar = (id, fn) => cambiar(secciones.map((s) => (s.id === id ? fn(s) : s)));
+  const quitarSeccion = (s) => {
+    if (s.items.some((i) => i.nombre.trim() || i.valor.trim()) && !window.confirm("¿Eliminar esta sección y todas sus filas?")) return;
+    cambiar(secciones.filter((x) => x.id !== s.id));
+  };
+  const libres = SUGERIDAS.filter((t) => !secciones.some((s) => normal(s.titulo) === normal(t)));
+  const chip = "rounded-full border border-sky-200 bg-sky-50 px-3 py-1.5 text-sm font-semibold text-[#0B1D3A] hover:border-amber-400";
+
+  return (
+    <div className="space-y-3">
+      <div>
+        <p className="text-sm font-semibold">Características del producto <span className="font-normal text-slate-500">(opcional)</span></p>
+        <p className="text-xs text-slate-500">Agrupa los datos por sección. Ejemplo: Material → Plástico.</p>
+      </div>
+
+      {secciones.map((s) => (
+        <fieldset key={s.id} className="space-y-2 rounded-2xl border border-pink-200 bg-pink-50 p-3">
+          <div className="flex gap-2">
+            <input className={`${campo} bg-white font-bold`} aria-label="Nombre de la sección" placeholder="Nombre de la sección" value={s.titulo} onChange={(e) => editar(s.id, (x) => ({ ...x, titulo: e.target.value }))} />
+            <button type="button" onClick={() => quitarSeccion(s)} className="whitespace-nowrap rounded-xl px-3 text-sm font-semibold text-red-600 hover:bg-red-100">Quitar sección</button>
+          </div>
+          {s.items.map((i) => (
+            <div key={i.id} className="flex items-start gap-2">
+              <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-2">
+                {[["nombre", "Nombre (ej. Material)"], ["valor", "Valor (ej. Plástico)"]].map(([k, texto]) => (
+                  <input key={k} className={`${campo} bg-white`} aria-label={texto} placeholder={texto} value={i[k]} onChange={(e) => editar(s.id, (x) => ({ ...x, items: x.items.map((f) => (f.id === i.id ? { ...f, [k]: e.target.value } : f)) }))} />
+                ))}
+              </div>
+              <button type="button" aria-label="Quitar fila" onClick={() => editar(s.id, (x) => ({ ...x, items: x.items.filter((f) => f.id !== i.id) }))} className="h-10 w-10 rounded-xl text-xl text-red-600 hover:bg-red-100">×</button>
+            </div>
+          ))}
+          <button type="button" onClick={() => editar(s.id, (x) => ({ ...x, items: [...x.items, filaVacia()] }))} className={chip}>+ Agregar fila</button>
+        </fieldset>
+      ))}
+
+      <div className="flex flex-wrap gap-2">
+        {libres.map((t) => <button key={t} type="button" className={chip} onClick={() => cambiar([...secciones, seccionNueva(t)])}>+ {t}</button>)}
+        <button type="button" className={chip} onClick={() => cambiar([...secciones, seccionNueva()])}>+ Otra sección</button>
+      </div>
+    </div>
+  );
+}
+
+/* ───────────────────────── Reseñas ───────────────────────── */
+
+function ResenasTab({ api, avisar }) {
+  const [resenas, setResenas] = useState([]);
+  const [cargando, setCargando] = useState(true);
+  const [error, setError] = useState("");
+  const [borrando, setBorrando] = useState(null);
+  const [foto, setFoto] = useState(null);
+
+  const cargar = useCallback(async () => {
+    setCargando(true);
+    setError("");
+    try {
+      const d = await api("listar_resenas");
+      setResenas(d.resenas || []);
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setCargando(false);
+    }
+  }, [api]);
+  useEffect(() => { cargar(); }, [cargar]);
+
+  useEffect(() => {
+    if (!foto) return;
+    const tecla = (e) => { if (e.key === "Escape") setFoto(null); };
+    window.addEventListener("keydown", tecla);
+    return () => window.removeEventListener("keydown", tecla);
+  }, [foto]);
+
+  const eliminar = async (r) => {
+    if (!window.confirm(`¿Eliminar la reseña de ${r.autor_nombre || "este cliente"} y sus fotos? No se puede deshacer.`)) return;
+    setBorrando(r.id);
+    try {
+      await api("eliminar_resena", { id: r.id });
+      setResenas((l) => l.filter((x) => x.id !== r.id));
+      avisar("Reseña eliminada");
+    } catch (e) {
+      avisar(e.message, true);
+    } finally {
+      setBorrando(null);
+    }
+  };
+
+  return (
+    <div className="space-y-4">
+      <button className={btnLinea} onClick={cargar} disabled={cargando}>{cargando ? "Cargando..." : "Actualizar"}</button>
+      {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+      {!cargando && !error && resenas.length === 0 && <p className="py-10 text-center text-slate-500">Todavía no hay reseñas.</p>}
+
+      <div className="grid gap-3 lg:grid-cols-2">
+        {resenas.map((r) => {
+          const n = Math.min(5, Math.max(0, Number(r.estrellas) || 0));
+          return (
+            <article key={r.id} className="space-y-2 rounded-2xl border border-sky-200 bg-white p-4">
+              <p className="font-bold text-[#0B1D3A]">{r.producto}</p>
+              <p className="text-lg text-amber-500" aria-label={`${n} de 5 estrellas`}>{"★".repeat(n)}<span className="text-slate-300">{"★".repeat(5 - n)}</span></p>
+              <p className="whitespace-pre-wrap break-words text-sm">{r.comentario || <span className="text-slate-400">Sin comentario</span>}</p>
+              {r.imagenes.length > 0 && (
+                <div className="flex flex-wrap gap-2">
+                  {r.imagenes.map((u, i) => (
+                    <button key={u} onClick={() => setFoto(u)} aria-label={`Ver foto ${i + 1} en grande`} className="h-16 w-16 overflow-hidden rounded-lg border border-slate-200">
+                      <img src={u} alt="" loading="lazy" className="h-full w-full object-cover" />
+                    </button>
+                  ))}
+                </div>
+              )}
+              <div className="flex items-end justify-between gap-3">
+                <p className="text-xs text-slate-500">{r.autor_nombre || "Anónimo"}<br />{fecha(r.created_at)}</p>
+                <button disabled={borrando === r.id} onClick={() => eliminar(r)} className="rounded-xl border border-red-200 px-3 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50">{borrando === r.id ? "Eliminando..." : "Eliminar"}</button>
+              </div>
+            </article>
+          );
+        })}
+      </div>
+      {resenas.length >= 200 && <p className="text-center text-xs text-slate-500">Se muestran las 200 reseñas más recientes.</p>}
+
+      {foto && (
+        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-[#0B1D3A]/90 p-4" onClick={() => setFoto(null)}>
+          <img src={foto} alt="Foto de la reseña" className="max-h-full max-w-full rounded-xl object-contain" />
+          <button autoFocus aria-label="Cerrar" className="absolute right-4 top-4 h-10 w-10 rounded-full bg-white text-xl">×</button>
+        </div>
+      )}
+    </div>
+  );
+}
+
 /* ───────────────────────── Productos ───────────────────────── */
 
 function InsigniaStock({ stock }) {
@@ -363,6 +507,8 @@ function ProductoModal({ producto, categorias, api, cerrar, alGuardar }) {
   const [arrastrando, setArrastrando] = useState(false);
   const dragIdx = useRef(null);
   const inputFotos = useRef(null);
+  const [secciones, setSecciones] = useState(() => leerSecciones(producto?.caracteristicas));
+  const [tocadas, setTocadas] = useState(false);
 
   const set = (k, v) => { setForm((f) => ({ ...f, [k]: v })); setError(""); };
 
@@ -405,6 +551,9 @@ function ProductoModal({ producto, categorias, api, cerrar, alGuardar }) {
     if (form.precio_anterior !== "" && Number(form.precio_anterior) > 0 && Number(form.precio_anterior) <= Number(form.precio)) {
       return setError("El precio anterior debe ser mayor al precio actual (o déjalo vacío).");
     }
+    if (secciones.some((s) => s.items.some((i) => !i.nombre.trim() !== !i.valor.trim()))) {
+      return setError("Hay una característica incompleta: llena Nombre y Valor, o quita la fila.");
+    }
     setGuardando(true);
     setError("");
     try {
@@ -419,6 +568,8 @@ function ProductoModal({ producto, categorias, api, cerrar, alGuardar }) {
           stock: form.stock,
           imagenes: form.fotos,
           activo: form.activo,
+          // Solo se envía si se editó; el servidor limpia filas vacías
+          caracteristicas: tocadas ? secciones : undefined,
         },
       });
       alGuardar(d.producto, nuevo);
@@ -460,6 +611,8 @@ function ProductoModal({ producto, categorias, api, cerrar, alGuardar }) {
           <label className="block text-sm font-semibold">Descripción
             <textarea className={`${campo} mt-1 font-normal`} rows={4} value={form.descripcion} onChange={(e) => set("descripcion", e.target.value)} />
           </label>
+
+          <EditorCaracteristicas secciones={secciones} cambiar={(s) => { setSecciones(s); setTocadas(true); setError(""); }} />
 
           <label className="flex items-center gap-2 text-sm font-semibold">
             <input type="checkbox" className="h-4 w-4 accent-blue-800" checked={form.activo} onChange={(e) => set("activo", e.target.checked)} />
@@ -664,8 +817,8 @@ function Panel({ api, salir }) {
             <button onClick={salir} className="rounded-full px-4 py-2 text-sm font-semibold text-white hover:bg-blue-800">Salir</button>
           </div>
           <nav className="border-t border-blue-800 bg-white">
-            <div className="mx-auto flex max-w-6xl gap-6 px-4">
-              {[["pedidos", "Pedidos"], ["productos", "Productos / Inventario"]].map(([id, t]) => (
+            <div className="mx-auto flex max-w-6xl gap-6 overflow-x-auto whitespace-nowrap px-4">
+              {[["pedidos", "Pedidos"], ["productos", "Productos / Inventario"], ["resenas", "Reseñas"]].map(([id, t]) => (
                 <button
                   key={id}
                   onClick={() => setTab(id)}
@@ -680,7 +833,7 @@ function Panel({ api, salir }) {
         </header>
 
         <main className="mx-auto max-w-6xl px-4 py-6">
-          {tab === "pedidos" ? <PedidosTab api={api} avisar={avisar} imprimir={(p) => setNota({ p, n: Date.now() })} /> : <ProductosTab api={api} avisar={avisar} />}
+          {tab === "pedidos" ? <PedidosTab api={api} avisar={avisar} imprimir={(p) => setNota({ p, n: Date.now() })} /> : tab === "productos" ? <ProductosTab api={api} avisar={avisar} /> : <ResenasTab api={api} avisar={avisar} />}
         </main>
 
         <div aria-live="polite" className="pointer-events-none fixed bottom-4 left-4 right-4 z-[60] flex justify-center">
