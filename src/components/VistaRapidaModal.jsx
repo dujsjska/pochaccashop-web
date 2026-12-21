@@ -16,7 +16,7 @@ function IconoLupa({ mas = true, size = 20 }) {
   );
 }
 
-function Galeria({ p }) {
+export function Galeria({ p, alto = "h-64 sm:h-80" }) {
   const [rotas, setRotas] = useState({});
   const [i, setI] = useState(0);
   const [zoom, setZoom] = useState(false);
@@ -93,7 +93,7 @@ function Galeria({ p }) {
         onPointerMove={alMover}
         onPointerUp={alSoltar}
         onPointerCancel={alSoltar}
-        className={`relative h-64 w-full select-none overflow-hidden sm:h-80 ${n === 0 ? "" : zoom ? (arrastrando ? "cursor-grabbing" : "cursor-grab") : "cursor-zoom-in"}`}
+        className={`relative ${alto} w-full select-none overflow-hidden ${n === 0 ? "" : zoom ? (arrastrando ? "cursor-grabbing" : "cursor-grab") : "cursor-zoom-in"}`}
         style={{ touchAction: zoom ? "none" : "pan-y" }}
       >
         <div

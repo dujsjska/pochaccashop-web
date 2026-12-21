@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { Search, ChevronRight } from "lucide-react";
+import { alClicEnlace } from "../hooks/useRuta";
 
 /* ---------- Detalles decorativos ---------- */
 
@@ -112,9 +113,9 @@ export default function HeaderBar({ user, perfil, piezas = 0, busqueda, setBusqu
       >
         <div className="flex flex-wrap items-center gap-x-2 gap-y-2 sm:gap-x-3 lg:flex-nowrap">
           {/* ---- Izquierda: mascota + marca ---- */}
-          <button
-            type="button"
-            onClick={onInicio}
+          <a
+            href="/"
+            onClick={(e) => alClicEnlace(e, onInicio)}
             aria-label="PochaccaShop, ir al inicio"
             className="relative flex min-w-0 shrink-0 items-end gap-1.5 rounded-2xl pr-3 text-left focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60 sm:gap-2"
           >
@@ -128,7 +129,7 @@ export default function HeaderBar({ user, perfil, piezas = 0, busqueda, setBusqu
               <Huellita size={14} className="absolute -right-4 -top-2 sm:-right-5 sm:-top-3" />
               <Destello className="-bottom-2 -left-4 pocha-brillo" color="#FDE68A" size={10} />
             </span>
-          </button>
+          </a>
 
           {/* ---- Buscador (desktop en línea, móvil en segunda fila) ---- */}
           <form

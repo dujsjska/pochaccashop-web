@@ -1,4 +1,4 @@
-import { useState, useEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { Truck, CreditCard, PackageCheck, RefreshCw, CheckCircle2 } from "lucide-react";
 import PromocionesSection from "./PromocionesSection";
 import { AuthProvider, useAuth } from "./context/AuthContext";
@@ -7,7 +7,9 @@ import HeaderBar from "./components/HeaderBar";
 import HeroCampanas from "./components/HeroCampanas";
 import CategoriasGrid from "./components/CategoriasGrid";
 import CatalogoSection from "./components/CatalogoSection";
-import VistaRapida, { Modal } from "./components/VistaRapidaModal";
+import { Modal } from "./components/VistaRapidaModal";
+import ProductoDetallePage from "./components/ProductoDetallePage";
+import useRuta, { rutaCategoria, rutaProducto, alClicEnlace } from "./hooks/useRuta";
 import CarritoDrawer, { AvisoPago, useCheckout } from "./components/CarritoDrawer";
 import useProductos, { cantidadEnCarrito } from "./hooks/useProductos";
 import { ENVIO_GRATIS, COSTO_ENVIO, CLAVE_CARRITO, CONTACTO, POLITICAS, mxn, leerCarrito, btn } from "./config/tienda";
@@ -29,17 +31,23 @@ function DatosContacto() {
 function Tienda() {
   const { user, perfil, getToken } = useAuth();
   const [busqueda, setBusqueda] = useState("");
-  const [categoria, setCategoria] = useState("Todos");
   const [carrito, setCarrito] = useState(leerCarrito); // { idProducto: cantidad }
   const { productos, estado, recargar } = useProductos();
   const [abierto, setAbierto] = useState(false);
-  const [vista, setVista] = useState(null);
   const [toast, setToast] = useState("");
   const catalogo = useRef(null);
   const contacto = useRef(null);
   const [cuentaAbierta, setCuentaAbierta] = useState(false);
   const [politica, setPolitica] = useState(null);
   const [promo, setPromo] = useState(null);
+
+  // Rutas internas: /, /categoria/:nombre y /producto/:id
+  const { ruta, navegar, volver } = useRuta();
+  const destino = useRef(null); // sección a la que hay que bajar después de cambiar de vista
+  const ultimaCategoria = useRef("Todos"); // el catálogo oculto conserva su filtro mientras se ve un producto
+  if (ruta.vista !== "producto") ultimaCategoria.current = ruta.vista === "categoria" ? ruta.valor : "Todos";
+  const categoria = ultimaCategoria.current;
+  const producto = ruta.vista === "producto" ? productos.find((p) => String(p.id) === ruta.valor) : null;
 
   const items = productos.filter((p) => cantidadEnCarrito(carrito, p) > 0).map((p) => ({ ...p, cantidad: cantidadEnCarrito(carrito, p) }));
   const piezas = items.reduce((s, p) => s + p.cantidad, 0);
@@ -61,15 +69,15 @@ function Tienda() {
   }, [toast]);
 
   useEffect(() => {
-    const esc = (e) => { if (e.key === "Escape") { setVista(null); setAbierto(false); setCuentaAbierta(false); setPolitica(null); } };
+    const esc = (e) => { if (e.key === "Escape") { setAbierto(false); setCuentaAbierta(false); setPolitica(null); } };
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   }, []);
 
   useEffect(() => {
-    document.body.style.overflow = abierto || vista || cuentaAbierta || politica ? "hidden" : "";
+    document.body.style.overflow = abierto || cuentaAbierta || politica ? "hidden" : "";
     return () => { document.body.style.overflow = ""; };
-  }, [abierto, vista, cuentaAbierta, politica]);
+  }, [abierto, cuentaAbierta, politica]);
 
   const agregar = (p, n = 1) => {
     const disp = p.stock - cantidadEnCarrito(carrito, p);
@@ -84,24 +92,37 @@ function Tienda() {
   };
   const quitar = (id) => setCarrito((c) => { const copia = { ...c }; delete copia[id]; return copia; });
 
-  const irCatalogo = () => catalogo.current?.scrollIntoView({ behavior: "smooth" });
-  const elegirCategoria = (c) => { setBusqueda(""); setCategoria(c); irCatalogo(); };
+  const bajarA = (ref) => ref.current?.scrollIntoView({ behavior: "smooth" });
+  const irA = (url, ref = null) => {
+    if (url === window.location.pathname) return ref ? bajarA(ref) : window.scrollTo({ top: 0, behavior: "smooth" });
+    destino.current = ref;
+    navegar(url);
+  };
+  useLayoutEffect(() => {
+    if (destino.current) { bajarA(destino.current); destino.current = null; }
+    else if (ruta.y !== undefined) window.scrollTo({ top: ruta.y, behavior: "instant" });
+  }, [ruta]);
+
+  const irCatalogo = () => irA("/", catalogo);
+  const verCategoria = (c) => irA(rutaCategoria(c), catalogo);
+  const elegirCategoria = (c) => { setBusqueda(""); setPromo(null); verCategoria(c); };
+  const verProducto = (p) => irA(rutaProducto(p.id));
   const elegirPromo = (id) => {
-    setBusqueda(""); setCategoria("Todos");
+    setBusqueda("");
     setPromo(promo === id ? null : id);
     if (promo !== id) irCatalogo();
   };
-  // Al buscar se quita el filtro de categoría/promo (si no, los resultados quedan vacíos en silencio)
-  // y se baja al catálogo la primera vez que se empieza a escribir.
+  // Al buscar se quita el filtro de categoría/promo y se muestra el catálogo completo
   const cambiarBusqueda = (v) => {
-    if (v.trim()) { setCategoria("Todos"); setPromo(null); }
-    if (!busqueda.trim() && v.trim()) irCatalogo();
     setBusqueda(v);
+    if (!v.trim()) return;
+    setPromo(null);
+    if (!busqueda.trim() || ruta.vista !== "inicio") irCatalogo();
   };
-  const buscar = () => { if (busqueda.trim()) { setCategoria("Todos"); setPromo(null); } irCatalogo(); };
-  const limpiarFiltros = () => { setBusqueda(""); setCategoria("Todos"); setPromo(null); };
-  const irInicio = () => window.scrollTo({ top: 0, behavior: "smooth" });
-  const irContacto = () => contacto.current?.scrollIntoView({ behavior: "smooth" });
+  const buscar = () => { if (busqueda.trim()) setPromo(null); irCatalogo(); };
+  const limpiarFiltros = () => { setBusqueda(""); setPromo(null); if (categoria !== "Todos") irCatalogo(); };
+  const irInicio = () => irA("/");
+  const irContacto = () => bajarA(contacto);
   const menu = [["Inicio", irInicio], ["Productos", irCatalogo], ["Contacto", irContacto]];
 
   return (
@@ -127,27 +148,52 @@ function Tienda() {
 
       {checkout.avisoPago && <AvisoPago aviso={checkout.avisoPago} cerrar={() => checkout.setAvisoPago(null)} />}
 
-      <HeroCampanas productos={productos} onElegir={elegirCategoria} onVer={irCatalogo} envioGratis={ENVIO_GRATIS} />
+      <div hidden={ruta.vista !== "inicio"}>
+        <HeroCampanas productos={productos} onElegir={elegirCategoria} onVer={irCatalogo} envioGratis={ENVIO_GRATIS} />
+        <PromocionesSection productos={productos} activa={promo} onElegir={elegirPromo} subtotal={subtotal} envioGratis={ENVIO_GRATIS} />
+        <CategoriasGrid productos={productos} onElegir={elegirCategoria} />
+      </div>
 
-      <PromocionesSection productos={productos} activa={promo} onElegir={elegirPromo} subtotal={subtotal} envioGratis={ENVIO_GRATIS} />
+      {ruta.vista === "categoria" && (
+        <nav aria-label="Ruta de navegación" className="mx-auto flex max-w-7xl items-center gap-2 px-4 pt-4 text-sm text-slate-500">
+          <a href="/" onClick={(e) => alClicEnlace(e, irInicio)} className="font-bold text-blue-800 hover:underline">Inicio</a>
+          <span aria-hidden="true">/</span>
+          <span aria-current="page">{ruta.valor}</span>
+        </nav>
+      )}
 
-      <CategoriasGrid productos={productos} onElegir={elegirCategoria} />
+      {/* Se oculta (no se desmonta) para que "Atrás" regrese al mismo punto */}
+      <div hidden={ruta.vista === "producto"}>
+        <CatalogoSection
+          productos={productos}
+          estado={estado}
+          carrito={carrito}
+          categoria={categoria}
+          onCategoria={verCategoria}
+          promo={ruta.vista === "categoria" ? null : promo}
+          onQuitarPromo={() => setPromo(null)}
+          busqueda={busqueda}
+          onLimpiar={limpiarFiltros}
+          onReintentar={recargar}
+          onVista={verProducto}
+          onAgregar={agregar}
+          catalogoRef={catalogo}
+        />
+      </div>
 
-      <CatalogoSection
-        productos={productos}
-        estado={estado}
-        carrito={carrito}
-        categoria={categoria}
-        onCategoria={setCategoria}
-        promo={promo}
-        onQuitarPromo={() => setPromo(null)}
-        busqueda={busqueda}
-        onLimpiar={limpiarFiltros}
-        onReintentar={recargar}
-        onVista={setVista}
-        onAgregar={agregar}
-        catalogoRef={catalogo}
-      />
+      {ruta.vista === "producto" && (
+        <ProductoDetallePage
+          key={ruta.valor}
+          p={producto}
+          sinCatalogo={productos.length === 0}
+          enCarrito={producto ? cantidadEnCarrito(carrito, producto) : 0}
+          agregar={agregar}
+          onVolver={volver}
+          onInicio={irInicio}
+          onCategoria={elegirCategoria}
+          onReintentar={recargar}
+        />
+      )}
 
       <section className="mx-auto max-w-3xl px-4 py-12 text-center">
         <h2 className="text-2xl font-extrabold">Sobre PochaccaShop</h2>
@@ -221,7 +267,6 @@ function Tienda() {
           </div>
         </Modal>
       )}
-      {vista && <VistaRapida key={vista.id} p={vista} enCarrito={cantidadEnCarrito(carrito, vista)} agregar={agregar} cerrar={() => setVista(null)} />}
 
       <div aria-live="polite" className="pointer-events-none fixed bottom-4 left-4 right-4 z-50 flex justify-center">
         {toast && <div className="flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm text-white shadow-lg"><CheckCircle2 size={18} className="text-amber-400" />{toast}</div>}

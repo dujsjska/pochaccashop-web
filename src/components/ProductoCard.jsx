@@ -3,6 +3,7 @@ import { ShoppingBag } from "lucide-react";
 import { Corazon, Huellita, FotoVacia } from "./Kawaii";
 import { mxn } from "../config/tienda";
 import { infoStock } from "../hooks/useProductos";
+import { alClicEnlace, rutaProducto } from "../hooks/useRuta";
 
 // Insignia de existencias: punto de color + texto (misma forma en todas las tarjetas)
 export function InsigniaStock({ info }) {
@@ -22,8 +23,9 @@ export function ImagenTarjeta({ p, abrir, agotado }) {
   const activa = Math.min(i, Math.max(0, validas.length - 1));
 
   return (
-    <button
-      onClick={abrir}
+    <a
+      href={rutaProducto(p.id)}
+      onClick={(e) => alClicEnlace(e, abrir)}
       onPointerEnter={(e) => { if (e.pointerType === "mouse" && multi) setI(1); }}
       onPointerLeave={() => setI(0)}
       aria-label={`Ver detalle de ${p.nombre}`}
@@ -59,7 +61,7 @@ export function ImagenTarjeta({ p, abrir, agotado }) {
           {validas.slice(0, 5).map((_, k) => <i key={k} className={`h-1.5 rounded-full transition-all ${k === activa ? "w-3.5 bg-amber-300" : "w-1.5 bg-white/80"}`} />)}
         </span>
       )}
-    </button>
+    </a>
   );
 }
 
@@ -75,9 +77,9 @@ export default function ProductoCard({ p, enCarrito, onVista, onAgregar }) {
           <span className="truncate">{p.categoria}</span>
         </p>
         <div className="mt-1.5"><InsigniaStock info={info} /></div>
-        <button onClick={() => onVista(p)} className="mt-1.5 rounded-md text-left focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60">
+        <a href={rutaProducto(p.id)} onClick={(e) => alClicEnlace(e, () => onVista(p))} className="mt-1.5 block rounded-md text-left focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60">
           <h3 title={p.nombre} className="line-clamp-2 min-h-10 text-sm font-semibold leading-5 text-slate-900 transition group-hover:text-blue-900">{p.nombre}</h3>
-        </button>
+        </a>
         <div className="mb-3 mt-2">
           <s className="block h-4 text-xs leading-4 text-slate-400">{p.antes ? mxn(p.antes) : ""}</s>
           <span className="block text-xl font-extrabold leading-7 text-[#0B1B4A] sm:text-2xl">{mxn(p.precio)}</span>
