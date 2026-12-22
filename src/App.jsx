@@ -10,9 +10,11 @@ import CategoriasGrid from "./components/CategoriasGrid";
 import CatalogoSection from "./components/CatalogoSection";
 import { Modal } from "./components/VistaRapidaModal";
 import ProductoDetallePage from "./components/ProductoDetallePage";
+import ListaRegalos from "./components/ListaRegalos";
 import useRuta, { rutaCategoria, rutaProducto, alClicEnlace, RUTA_CONFIGURACION } from "./hooks/useRuta";
 import CarritoDrawer, { AvisoPago, useCheckout } from "./components/CarritoDrawer";
 import useProductos, { cantidadEnCarrito, llaveCarrito } from "./hooks/useProductos";
+import useListaRegalos from "./hooks/useListaRegalos";
 import { calcularMayoreo } from "./utils/mayoreo";
 import { ENVIO_GRATIS, COSTO_ENVIO, CLAVE_CARRITO, CONTACTO, POLITICAS, mxn, leerCarrito, btn } from "./config/tienda";
 
@@ -64,10 +66,12 @@ function Tienda() {
   const [busqueda, setBusqueda] = useState("");
   const [carrito, setCarrito] = useState(leerCarrito); // { llave: cantidad } · llave = producto_id o producto_id:variante_id
   const { productos, estado, recargar } = useProductos();
+  const { estado: estadoLista, recargar: recargarLista } = useListaRegalos();
   const [abierto, setAbierto] = useState(false);
   const [toast, setToast] = useState("");
   const catalogo = useRef(null);
   const contacto = useRef(null);
+  const listaRegalosRef = useRef(null);
   const [cuentaAbierta, setCuentaAbierta] = useState(false);
   const [politica, setPolitica] = useState(null);
   const [promo, setPromo] = useState(null);
@@ -154,6 +158,11 @@ function Tienda() {
     if (user) abrir(); else pedirCuenta(abrir);
   };
   const quitar = (llave) => setCarrito((c) => { const copia = { ...c }; delete copia[llave]; return copia; });
+
+  const pasarAlCarrito = (lineas, { abrirCarrito } = {}) => {
+    lineas.forEach((l) => agregar(l.producto, l.cantidad, l.variante));
+    if (abrirCarrito) setAbierto(true);
+  };
 
   const bajarA = (ref) => ref.current?.scrollIntoView({ behavior: "smooth" });
   const irA = (url, ref = null) => {
@@ -274,6 +283,18 @@ function Tienda() {
 
       {/* Secciones informativas: ocultas en Configuración */}
       <div hidden={enConfiguracion}>
+        <div ref={listaRegalosRef}>
+          <ListaRegalos
+            productos={productos}
+            estado={estadoLista}
+            carrito={carrito}
+            onPasarAlCarrito={pasarAlCarrito}
+            onVerProducto={verProducto}
+            onIrCatalogo={irCatalogo}
+            onReintentar={recargarLista}
+          />
+        </div>
+
         <section className="mx-auto max-w-3xl px-4 py-12 text-center">
           <h2 className="text-2xl font-extrabold">Sobre PochaccaShop</h2>
           <p className="mt-3 leading-relaxed text-slate-600">PochaccaShop nace de la trayectoria de POCHACCA2013, nuestra tienda MercadoLíder Gold con más de 10,000 ventas. Esa experiencia atendiendo clientes en México es la base de nuestro compromiso: variedad de productos útiles, calidad y atención en cada pedido.</p>
