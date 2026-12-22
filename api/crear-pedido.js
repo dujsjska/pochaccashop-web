@@ -2,6 +2,7 @@
 // Crea un pedido real en Supabase pagado por Transferencia SPEI.
 // Los precios y el stock se leen SIEMPRE desde la tabla `productos` en el servidor
 // (o desde `producto_variantes` cuando el ítem trae `variante_id`).
+// El precio de mayoreo se recalcula aquí con `precios_mayoreo`, por línea (producto o variante).
 // El stock NO se descuenta aquí: se descontará cuando se confirme el pago.
 // Tras registrar el pedido se envía (best effort) un correo de confirmación con Resend.
 import { createClient } from "@supabase/supabase-js";
@@ -9,6 +10,7 @@ import { usuarioDeLaPeticion } from "./_usuario.js";
 import { randomInt } from "node:crypto";
 import { UUID, normalizarVarianteId, llaveLinea, cargarVariantes, resolverLinea } from "./_variantes.js";
 import { validarDireccion } from "./_direccion.js";
+import { calcularMayoreo } from "../src/utils/mayoreo.js";
 import {
   enviarCorreo,
   plantillaPedidoSPEI,
@@ -117,11 +119,11 @@ export default async function handler(req, res) {
 
     const { cliente_nombre, cliente_telefono, cliente_correo, direccion_envio, items } = validarEntrada(req.body);
 
-    // 1) Lee precios y stock reales desde la base de datos (productos y, si aplica, sus variantes)
+    // 1) Lee precios y stock reales desde la base de datos (productos, mayoreo y, si aplica, variantes)
     const ids = [...new Set(items.map((i) => i.producto_id))];
     const { data: productos, error: errProductos } = await supabase
       .from("productos")
-      .select("id, nombre, precio, stock, activo")
+      .select("id, nombre, precio, stock, activo, precios_mayoreo(cantidad_minima, precio_unitario)")
       .in("id", ids);
     if (errProductos) throw errProductos;
     const variantesPorProducto = await cargarVariantes(supabase, ids);
@@ -149,15 +151,21 @@ export default async function handler(req, res) {
         problemas.push(r.stock === 0 ? `${r.titulo}: agotado` : `${r.titulo}: solo quedan ${r.stock}`);
         continue;
       }
-      subtotal += r.precio * it.cantidad;
+      // Escalón según las piezas de ESTA línea; nunca sube el precio base
+      const { precioUnitario } = calcularMayoreo({
+        precioBase: r.precio,
+        precios_mayoreo: p.precios_mayoreo,
+        cantidad: it.cantidad,
+      });
+      subtotal += precioUnitario * it.cantidad;
       lineas.push({
         producto_id: it.producto_id,
         cantidad: it.cantidad,
-        precio_unitario: r.precio,
+        precio_unitario: precioUnitario,
         // Solo las líneas con variante llevan estas columnas: los productos simples se insertan igual que antes
         ...(r.variante ? { variante_id: r.variante.id, variante_nombre: r.variante.nombre } : {}),
       });
-      lineasCorreo.push({ nombre: r.titulo, cantidad: it.cantidad, precio_unitario: r.precio });
+      lineasCorreo.push({ nombre: r.titulo, cantidad: it.cantidad, precio_unitario: precioUnitario });
     }
 
     if (problemas.length) {

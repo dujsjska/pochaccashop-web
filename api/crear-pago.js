@@ -3,6 +3,7 @@ import { randomInt, randomUUID } from "node:crypto";
 import { usuarioDeLaPeticion } from "./_usuario.js";
 import { cargarVariantes, resolverLinea } from "./_variantes.js";
 import { validarDireccion, resumenEnvio } from "./_direccion.js";
+import { calcularMayoreo } from "../src/utils/mayoreo.js";
 
 const ENVIO_GRATIS = 1500;
 const COSTO_ENVIO = 99;
@@ -130,7 +131,7 @@ export default async function handler(req, res) {
     const ids = [...new Set(items.map((i) => i.producto_id))];
     const { data: productos, error: errProductos } = await supabase
       .from("productos")
-      .select("id, nombre, precio, stock, activo")
+      .select("id, nombre, precio, stock, activo, precios_mayoreo(cantidad_minima, precio_unitario)")
       .in("id", ids);
     if (errProductos) throw errProductos;
 
@@ -160,7 +161,13 @@ export default async function handler(req, res) {
         continue;
       }
 
-      const precioC = aCentavos(r.precio);
+      // Escalón según las piezas de ESTA línea; nunca sube el precio base
+      const { precioUnitario } = calcularMayoreo({
+        precioBase: r.precio,
+        precios_mayoreo: p.precios_mayoreo,
+        cantidad: it.cantidad,
+      });
+      const precioC = aCentavos(precioUnitario);
       subtotalC += precioC * it.cantidad;
       lineas.push({
         producto_id: it.producto_id,
