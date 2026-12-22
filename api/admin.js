@@ -14,7 +14,6 @@ const LOTE = 100; // ids por consulta .in() para no exceder el largo de la URL
 const BUCKET_RESENAS = "resenas-fotos";
 const TIPOS = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" };
 const SELECT_PRODUCTO = "*, categorias(nombre, slug)";
-const UUID_VAR = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const fallo = (status, mensaje) => Object.assign(new Error(mensaje), { status });
 const datos = ({ data, error }) => {
@@ -95,7 +94,7 @@ async function enviarCorreoPagoConfirmado(sb, pedido) {
     }
 
     // 2) Partidas reales del pedido + nombres de producto
-    const filas = datos(await sb.from("pedido_items").select("producto_id, cantidad, precio_unitario").eq("pedido_id", pedido.id)) || [];
+    const filas = datos(await sb.from("pedido_items").select("*").eq("pedido_id", pedido.id)) || [];
     if (!filas.length) {
       console.error(`[admin] pedido ${folio}: sin partidas en pedido_items, no se envió confirmación de pago`);
       return { enviado: false, motivo: "sin_partidas" };
@@ -106,7 +105,7 @@ async function enviarCorreoPagoConfirmado(sb, pedido) {
       for (const p of datos(await sb.from("productos").select("id, nombre").in("id", lote)) || []) nombres[p.id] = p.nombre;
     }
     const items = filas.map((i) => ({
-      nombre: nombres[i.producto_id] || "Producto",
+      nombre: (nombres[i.producto_id] || "Producto") + (i.variante_nombre ? ` — ${i.variante_nombre}` : ""),
       cantidad: Number(i.cantidad) || 0,
       precio_unitario: Number(i.precio_unitario) || 0,
     }));
@@ -160,8 +159,8 @@ const acciones = {
           .filter((i) => i.pedido_id === p.id)
           .map((i) => ({
             producto_id: i.producto_id,
-            variante_id: i.variante_id || null,
-            variante_nombre: i.variante_nombre || null,
+            variante_id: i.variante_id ?? null,
+            variante_nombre: i.variante_nombre || "",
             nombre: nombres[i.producto_id] || "(producto eliminado)",
             cantidad: Number(i.cantidad) || 0,
             precio_unitario: Number(i.precio_unitario) || 0,
@@ -185,25 +184,14 @@ const acciones = {
 
     const ajustes = [];
     if (actual.estado === "pendiente" && b.estado === "pagado") {
-      const items = datos(await sb.from("pedido_items").select("producto_id, variante_id, cantidad").eq("pedido_id", b.id)) || [];
-      const porVariante = new Map();
-      const porProducto = new Map();
+      const items = datos(await sb.from("pedido_items").select("*").eq("pedido_id", b.id)) || [];
+      const porProducto = new Map(); // productos sin variante → se descuenta productos.stock
+      const porVariante = new Map(); // líneas con variante → se descuenta producto_variantes.stock
       for (const i of items) {
-        if (!i.producto_id) continue;
         const cant = Number(i.cantidad) || 0;
-        if (i.variante_id) {
-          porVariante.set(i.variante_id, (porVariante.get(i.variante_id) || 0) + cant);
-        } else {
-          porProducto.set(i.producto_id, (porProducto.get(i.producto_id) || 0) + cant);
-        }
-      }
-      for (const [varianteId, cantidad] of porVariante) {
-        const varRow = datos(await sb.from("producto_variantes").select("id, producto_id, stock").eq("id", varianteId).maybeSingle());
-        if (!varRow) continue;
-        const antes = Math.max(0, Math.floor(num(varRow.stock)));
-        const despues = Math.max(0, antes - cantidad);
-        datos(await sb.from("producto_variantes").update({ stock: despues }).eq("id", varianteId));
-        ajustes.push({ producto_id: varRow.producto_id, variante_id: varianteId, antes, despues });
+        if (i.variante_id) porVariante.set(i.variante_id, (porVariante.get(i.variante_id) || 0) + cant);
+        else if (i.variante_nombre) continue; // la variante se borró después de la compra: no hay stock que descontar
+        else if (i.producto_id) porProducto.set(i.producto_id, (porProducto.get(i.producto_id) || 0) + cant);
       }
       for (const [productoId, cantidad] of porProducto) {
         const prod = datos(await sb.from("productos").select("id, stock").eq("id", productoId).maybeSingle());
@@ -212,6 +200,14 @@ const acciones = {
         const despues = Math.max(0, antes - cantidad);
         datos(await sb.from("productos").update({ stock: despues }).eq("id", productoId));
         ajustes.push({ producto_id: productoId, antes, despues });
+      }
+      for (const [varianteId, cantidad] of porVariante) {
+        const v = datos(await sb.from("producto_variantes").select("id, producto_id, stock").eq("id", varianteId).maybeSingle());
+        if (!v) continue;
+        const antes = Math.max(0, Math.floor(num(v.stock)));
+        const despues = Math.max(0, antes - cantidad);
+        datos(await sb.from("producto_variantes").update({ stock: despues }).eq("id", varianteId));
+        ajustes.push({ producto_id: v.producto_id, variante_id: varianteId, antes, despues });
       }
     }
 
@@ -228,60 +224,7 @@ const acciones = {
   async listar_productos(sb) {
     const filas = datos(await sb.from("productos").select(SELECT_PRODUCTO).order("created_at", { ascending: false })) || [];
     const categorias = datos(await sb.from("categorias").select("nombre").order("nombre", { ascending: true })) || [];
-    const ids = filas.map((f) => f.id).filter(Boolean);
-    const variantesMap = new Map();
-    for (const lote of lotes(ids, LOTE)) {
-      const { data: vars, error: errVar } = await sb
-        .from("producto_variantes")
-        .select("*")
-        .in("producto_id", lote)
-        .order("created_at", { ascending: true });
-      if (!errVar && Array.isArray(vars)) {
-        for (const v of vars) {
-          const arr = variantesMap.get(String(v.producto_id)) || [];
-          arr.push(v);
-          variantesMap.set(String(v.producto_id), arr);
-        }
-      }
-    }
-    return {
-      productos: filas.map((f) => ({ ...salidaProducto(f), variantes: variantesMap.get(String(f.id)) || [] })),
-      categorias: categorias.map((c) => c.nombre),
-    };
-  },
-
-  async guardar_variante(sb, b) {
-    const v = b.variante || {};
-    const producto_id = String(v.producto_id || "").trim();
-    if (!UUID_VAR.test(producto_id)) throw fallo(400, "Falta el id del producto.");
-    const nombre = String(v.nombre || "").replace(/\s+/g, " ").trim();
-    if (!nombre) throw fallo(400, "El nombre de la variante es obligatorio.");
-    const precioRaw = v.precio;
-    const precio = precioRaw === "" || precioRaw === null || precioRaw === undefined ? null : num(precioRaw);
-    if (precio !== null && !(precio > 0)) throw fallo(400, "El precio de la variante debe ser mayor a 0 o vacío.");
-    const stock = Math.max(0, Math.floor(num(v.stock)));
-    const imagen_url = v.imagen_url ? String(v.imagen_url).trim() : null;
-    const activo = v.activo !== false;
-
-    const fila = { producto_id, nombre, precio, stock, imagen_url, activo };
-    const q = v.id && UUID_VAR.test(String(v.id))
-      ? sb.from("producto_variantes").update(fila).eq("id", v.id)
-      : sb.from("producto_variantes").insert(fila);
-    const variante = datos(await q.select("*").single());
-    return { variante };
-  },
-
-  async eliminar_variante(sb, b) {
-    if (!b.id || !UUID_VAR.test(String(b.id))) throw fallo(400, "Falta el id de la variante.");
-    const { error } = await sb.from("producto_variantes").delete().eq("id", b.id);
-    if (error) {
-      if (error.code === "23503") {
-        const variante = datos(await sb.from("producto_variantes").update({ activo: false }).eq("id", b.id).select("*").single());
-        return { desactivada: true, variante };
-      }
-      throw fallo(500, error.message);
-    }
-    return { eliminada: true };
+    return { productos: filas.map(salidaProducto), categorias: categorias.map((c) => c.nombre) };
   },
 
   async guardar_producto(sb, b) {

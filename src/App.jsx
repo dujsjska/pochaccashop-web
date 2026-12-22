@@ -12,7 +12,7 @@ import { Modal } from "./components/VistaRapidaModal";
 import ProductoDetallePage from "./components/ProductoDetallePage";
 import useRuta, { rutaCategoria, rutaProducto, alClicEnlace, RUTA_CONFIGURACION } from "./hooks/useRuta";
 import CarritoDrawer, { AvisoPago, useCheckout } from "./components/CarritoDrawer";
-import useProductos, { claveCarrito, parsearClaveCarrito, resolverObjetivoStock } from "./hooks/useProductos";
+import useProductos, { cantidadEnCarrito, llaveCarrito } from "./hooks/useProductos";
 import { ENVIO_GRATIS, COSTO_ENVIO, CLAVE_CARRITO, CONTACTO, POLITICAS, mxn, leerCarrito, btn } from "./config/tienda";
 
 function DatosContacto() {
@@ -29,10 +29,27 @@ function DatosContacto() {
   );
 }
 
+// Línea del carrito: producto simple (v = null) o una variante concreta. `llave` identifica la línea
+// (producto_id o producto_id:variante_id); `id` sigue siendo el del producto, que es lo que espera el servidor.
+function lineaCarrito(p, v, cantidad) {
+  const base = { ...p, llave: llaveCarrito(p.id, v?.id), variante_id: v?.id ?? null, variante_nombre: v?.nombre ?? "", cantidad };
+  if (!v) return base;
+  const fotos = v.imagen ? [v.imagen, ...(p.imagenes ?? []).filter((u) => u !== v.imagen)] : p.imagenes;
+  return {
+    ...base,
+    precio: v.precio,
+    stock: v.stock,
+    antes: v.precioPropio ? null : p.antes,
+    imagenes: fotos,
+    imagen: fotos?.[0] || p.imagen,
+    foto: fotos?.[0] || p.foto,
+  };
+}
+
 function Tienda() {
   const { user, perfil, getToken, cerrarSesion } = useAuth();
   const [busqueda, setBusqueda] = useState("");
-  const [carrito, setCarrito] = useState(leerCarrito);
+  const [carrito, setCarrito] = useState(leerCarrito); // { llave: cantidad } · llave = producto_id o producto_id:variante_id
   const { productos, estado, recargar } = useProductos();
   const [abierto, setAbierto] = useState(false);
   const [toast, setToast] = useState("");
@@ -42,40 +59,25 @@ function Tienda() {
   const [politica, setPolitica] = useState(null);
   const [promo, setPromo] = useState(null);
 
+  // Rutas internas: /, /categoria/:nombre, /producto/:id y /cuenta/configuracion
   const { ruta, navegar, volver } = useRuta();
-  const destino = useRef(null);
-  const ultimaCategoria = useRef("Todos");
+  const destino = useRef(null); // sección a la que hay que bajar después de cambiar de vista
+  const ultimaCategoria = useRef("Todos"); // el catálogo oculto conserva su filtro mientras se ve un producto
   if (ruta.vista === "inicio" || ruta.vista === "categoria") ultimaCategoria.current = ruta.vista === "categoria" ? ruta.valor : "Todos";
   const categoria = ultimaCategoria.current;
   const producto = ruta.vista === "producto" ? productos.find((p) => String(p.id) === ruta.valor) : null;
 
-  const items = Object.entries(carrito || {}).flatMap(([clave, rawCant]) => {
-    const { productoId, varianteId } = parsearClaveCarrito(clave);
-    const p = productos.find((prod) => String(prod.id) === String(productoId));
-    if (!p) return [];
-    const { variante, stock, precio, clave: claveCanon } = resolverObjetivoStock(p, varianteId);
-    if (varianteId && !variante) return [];
-    const cantidad = Math.min(stock, Math.max(0, Math.floor(Number(rawCant) || 0)));
-    if (cantidad <= 0) return [];
-    const imagen = variante?.imagen_url || p.imagen;
-    return [{
-      ...p,
-      clave: claveCanon,
-      precio,
-      stock,
-      imagen,
-      foto: imagen,
-      variante_id: variante?.id ?? null,
-      variante_nombre: variante?.nombre ?? null,
-      cantidad,
-    }];
+  // Una línea por producto simple y una por cada variante en el carrito
+  const items = productos.flatMap((p) => {
+    const candidatas = p.variantes?.length ? p.variantes.map((v) => [v, cantidadEnCarrito(carrito, p, v)]) : [[null, cantidadEnCarrito(carrito, p)]];
+    return candidatas.filter(([, c]) => c > 0).map(([v, c]) => lineaCarrito(p, v, c));
   });
-
   const piezas = items.reduce((s, p) => s + p.cantidad, 0);
   const subtotal = items.reduce((s, p) => s + p.precio * p.cantidad, 0);
   const envio = subtotal === 0 || subtotal >= ENVIO_GRATIS ? 0 : COSTO_ENVIO;
   const total = subtotal + envio;
 
+  // Comprar y opinar requieren cuenta. `trasEntrar` es lo que sigue al iniciar sesión desde el modal
   const trasEntrar = useRef(null);
   const pedirCuenta = (despues = () => {}) => { trasEntrar.current = despues; setCuentaAbierta(true); };
   const cerrarCuenta = () => { trasEntrar.current = null; setCuentaAbierta(false); };
@@ -86,6 +88,7 @@ function Tienda() {
     seguir();
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Formulario, pedido, aviso de Mercado Pago y envío a /api/crear-pedido o /api/crear-pago
   const checkout = useCheckout({ user, perfil, getToken, items, setCarrito, recargar, pedirCuenta });
 
   useEffect(() => {
@@ -109,35 +112,34 @@ function Tienda() {
     return () => { document.body.style.overflow = ""; };
   }, [abierto, cuentaAbierta, politica]);
 
-  const agregar = (p, n = 1) => {
-    const varianteId = p.variante_id ?? null;
-    const { variante, stock, precio, clave } = resolverObjetivoStock(p, varianteId);
-    const stockEfectivo = variante ? stock : Math.min(p.stock, stock);
-    const precioEfectivo = variante ? precio : (p.precio ?? precio);
-    const nombreVariante = variante?.nombre ?? p.variante_nombre ?? null;
-    const etiqueta = nombreVariante ? `${p.nombre} (${nombreVariante})` : p.nombre;
-
-    const actual = Math.max(0, Math.floor(Number(carrito?.[clave]) || 0));
-    const disp = stockEfectivo - actual;
-    if (disp <= 0) return setToast(`No hay más existencias de ${etiqueta}`);
+  // `v` = variante elegida (solo la página de detalle la conoce). Un producto con variantes nunca se agrega
+  // "a secas" desde tarjetas o vista rápida: se manda al detalle para que elija opción.
+  const agregar = (p, n = 1, v = null) => {
+    if (p.variantes?.length && !v) {
+      setToast(`Elige una opción de ${p.nombre}`);
+      return verProducto(p);
+    }
+    const nombre = v ? `${p.nombre} — ${v.nombre}` : p.nombre;
+    const stock = v ? v.stock : p.stock;
+    const disp = stock - cantidadEnCarrito(carrito, p, v);
+    if (disp <= 0) return setToast(`No hay más existencias de ${nombre}`);
     const cantidad = Math.max(1, Math.min(Math.floor(n) || 1, disp));
-
-    checkout.setPedidoCreado(null);
+    checkout.setPedidoCreado(null); // empieza una compra nueva: ya no se muestra la confirmación anterior
+    const llave = llaveCarrito(p.id, v?.id);
     setCarrito((c) => {
-      const prev = Math.max(0, Math.floor(Number(c?.[clave]) || 0));
-      return { ...c, [clave]: Math.min(stockEfectivo, prev + cantidad) };
+      const actual = cantidadEnCarrito(c, p, v);
+      return { ...c, [llave]: Math.min(stock, actual + cantidad) };
     });
-    setToast(cantidad < n ? `Solo quedaban ${cantidad}: se agregaron ${cantidad} de ${etiqueta}` : `Agregado: ${etiqueta}`);
-    return { ...p, clave, precio: precioEfectivo, stock: stockEfectivo, variante_id: varianteId, variante_nombre: nombreVariante };
+    setToast(cantidad < n ? `Solo quedaban ${cantidad}: se agregaron ${cantidad} de ${nombre}` : `Agregado: ${nombre}`);
   };
-
-  const comprarAhora = (p, n) => {
-    if (n > 0) agregar(p, n);
+  // Primero se agrega (el carrito local sobrevive a la redirección de Google) y luego se abre el carrito
+  const comprarAhora = (p, n, v = null) => {
+    if (p.variantes?.length && !v) return agregar(p, n, v); // pide elegir opción en lugar de abrir el carrito
+    if (n > 0) agregar(p, n, v);
     const abrir = () => setAbierto(true);
     if (user) abrir(); else pedirCuenta(abrir);
   };
-
-  const quitar = (clave) => setCarrito((c) => { const copia = { ...c }; delete copia[clave]; return copia; });
+  const quitar = (llave) => setCarrito((c) => { const copia = { ...c }; delete copia[llave]; return copia; });
 
   const bajarA = (ref) => ref.current?.scrollIntoView({ behavior: "smooth" });
   const irA = (url, ref = null) => {
@@ -159,6 +161,7 @@ function Tienda() {
     setPromo(promo === id ? null : id);
     if (promo !== id) irCatalogo();
   };
+  // Al buscar se quita el filtro de categoría/promo y se muestra el catálogo completo
   const cambiarBusqueda = (v) => {
     setBusqueda(v);
     if (!v.trim()) return;
@@ -213,6 +216,7 @@ function Tienda() {
         </nav>
       )}
 
+      {/* Se oculta (no se desmonta) para que "Atrás" regrese al mismo punto */}
       <div hidden={ruta.vista === "producto" || enConfiguracion}>
         <CatalogoSection
           productos={productos}
@@ -254,6 +258,7 @@ function Tienda() {
         <ConfiguracionPage onVolver={volver} onInicio={irInicio} onEntrar={() => pedirCuenta()} onCerrarSesion={salir} />
       )}
 
+      {/* Secciones informativas: ocultas en Configuración */}
       <div hidden={enConfiguracion}>
         <section className="mx-auto max-w-3xl px-4 py-12 text-center">
           <h2 className="text-2xl font-extrabold">Sobre PochaccaShop</h2>

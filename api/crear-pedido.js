@@ -1,6 +1,13 @@
+// api/crear-pedido.js — Vercel Serverless Function (ESM)
+// Crea un pedido real en Supabase pagado por Transferencia SPEI.
+// Los precios y el stock se leen SIEMPRE desde la tabla `productos` en el servidor
+// (o desde `producto_variantes` cuando el ítem trae `variante_id`).
+// El stock NO se descuenta aquí: se descontará cuando se confirme el pago.
+// Tras registrar el pedido se envía (best effort) un correo de confirmación con Resend.
 import { createClient } from "@supabase/supabase-js";
 import { usuarioDeLaPeticion } from "./_usuario.js";
 import { randomInt } from "node:crypto";
+import { UUID, normalizarVarianteId, llaveLinea, cargarVariantes, resolverLinea } from "./_variantes.js";
 import {
   enviarCorreo,
   plantillaPedidoSPEI,
@@ -9,14 +16,15 @@ import {
   datosSPEIdeEntorno,
 } from "./_correo.js";
 
+// Reglas de envío (mantenlas iguales a las de src/App.jsx)
 const ENVIO_GRATIS = 1500;
 const COSTO_ENVIO = 99;
 
-const MAX_ITEMS = 50;
-const MAX_CANTIDAD = 999;
+const MAX_ITEMS = 50; // productos distintos por pedido
+const MAX_CANTIDAD = 999; // piezas por producto (el stock real manda)
 const LARGO_FOLIO = 5;
+// Sin 0, O, 1 ni I para evitar confusiones al dictar o copiar el folio
 const ALFABETO = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 class ErrorPedido extends Error {
   constructor(status, mensaje) {
@@ -58,24 +66,20 @@ function validarEntrada(body) {
     throw new ErrorPedido(400, "Tu carrito está vacío o tiene demasiados productos.");
   }
 
+  // Correo opcional: si viene inválido NO se rechaza el pedido, simplemente no se enviará correo al capturado
   const cliente_correo = normalizarCorreo(d.cliente_correo ?? d.correo ?? d.email);
 
+  // Une líneas repetidas del mismo producto + variante y descarta cualquier otro dato (p. ej. precios del cliente)
   const acumulado = new Map();
   for (const it of d.items) {
-    const producto_id = String(it?.producto_id ?? "").toLowerCase();
-    const rawVar = it?.variante_id;
-    const variante_id = rawVar == null || rawVar === "" ? null : String(rawVar).toLowerCase();
+    const id = String(it?.producto_id ?? "").toLowerCase();
+    const variante_id = normalizarVarianteId(it?.variante_id); // null = producto simple, false = inválido
     const cantidad = Number(it?.cantidad);
-    if (!UUID.test(producto_id) || (variante_id !== null && !UUID.test(variante_id)) || !Number.isInteger(cantidad) || cantidad < 1 || cantidad > MAX_CANTIDAD) {
+    if (!UUID.test(id) || variante_id === false || !Number.isInteger(cantidad) || cantidad < 1 || cantidad > MAX_CANTIDAD) {
       throw new ErrorPedido(400, "Hay un producto inválido en tu carrito.");
     }
-    const clave = variante_id ? `${producto_id}:${variante_id}` : producto_id;
-    const actual = acumulado.get(clave);
-    acumulado.set(clave, {
-      producto_id,
-      variante_id,
-      cantidad: (actual?.cantidad ?? 0) + cantidad,
-    });
+    const llave = llaveLinea(id, variante_id);
+    acumulado.set(llave, { producto_id: id, variante_id, cantidad: (acumulado.get(llave)?.cantidad ?? 0) + cantidad });
   }
   const items = [...acumulado.values()];
 
@@ -97,40 +101,31 @@ export default async function handler(req, res) {
     return res.status(500).json({ ok: false, error: "El servidor no está configurado. Inténtalo más tarde." });
   }
 
+  // La service role salta RLS: solo vive en el servidor, nunca en el navegador
   const supabase = createClient(url, llave, {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
   try {
+    // Comprar requiere cuenta: sin un token válido no se lee ni se escribe nada más
     const user_id = await usuarioDeLaPeticion(req, supabase);
     if (!user_id) throw new ErrorPedido(401, "Inicia sesión para completar tu compra.");
 
     const { cliente_nombre, cliente_telefono, cliente_correo, items } = validarEntrada(req.body);
 
+    // 1) Lee precios y stock reales desde la base de datos (productos y, si aplica, sus variantes)
     const ids = [...new Set(items.map((i) => i.producto_id))];
     const { data: productos, error: errProductos } = await supabase
       .from("productos")
       .select("id, nombre, precio, stock, activo")
       .in("id", ids);
     if (errProductos) throw errProductos;
-
-    const varIds = [...new Set(items.map((i) => i.variante_id).filter(Boolean))];
-    const porVariante = new Map();
-    if (varIds.length > 0) {
-      const { data: variantes, error: errVariantes } = await supabase
-        .from("producto_variantes")
-        .select("id, producto_id, nombre, precio, stock, activo")
-        .in("id", varIds);
-      if (errVariantes) throw errVariantes;
-      for (const v of variantes ?? []) {
-        porVariante.set(String(v.id).toLowerCase(), v);
-      }
-    }
+    const variantesPorProducto = await cargarVariantes(supabase, ids);
 
     const porId = new Map((productos ?? []).map((p) => [String(p.id).toLowerCase(), p]));
     const problemas = [];
     const lineas = [];
-    const lineasCorreo = [];
+    const lineasCorreo = []; // solo para el correo (nombre legible); no se inserta en la BD
     let subtotal = 0;
 
     for (const it of items) {
@@ -140,60 +135,37 @@ export default async function handler(req, res) {
         problemas.push("un producto de tu carrito ya no está disponible");
         continue;
       }
-
-      let varianteIdFinal = null;
-      let varianteNombreFinal = null;
-      let precioEfectivo = precioBase;
-      let stockEfectivo = Math.max(0, Math.floor(Number(p.stock) || 0));
-
-      if (it.variante_id) {
-        const v = porVariante.get(it.variante_id);
-        if (!v || !v.activo || String(v.producto_id).toLowerCase() !== it.producto_id) {
-          problemas.push(`${p.nombre}: variante no disponible`);
-          continue;
-        }
-        varianteIdFinal = v.id;
-        varianteNombreFinal = String(v.nombre || "").trim() || null;
-        stockEfectivo = Math.max(0, Math.floor(Number(v.stock) || 0));
-        if (v.precio !== null && v.precio !== undefined) {
-          const pv = Number(v.precio);
-          if (!Number.isFinite(pv) || pv <= 0) {
-            problemas.push(`${p.nombre}: precio de variante inválido`);
-            continue;
-          }
-          precioEfectivo = pv;
-        }
-      }
-
-      if (stockEfectivo < it.cantidad) {
-        const etiqueta = varianteNombreFinal ? `${p.nombre} — ${varianteNombreFinal}` : p.nombre;
-        problemas.push(stockEfectivo === 0 ? `${etiqueta}: agotado` : `${etiqueta}: solo quedan ${stockEfectivo}`);
+      // Precio y stock salen de la variante (si el ítem la trae) o del producto; nunca del cliente
+      const r = resolverLinea(p, variantesPorProducto.get(it.producto_id) ?? [], it);
+      if (r.problema) {
+        problemas.push(r.problema);
         continue;
       }
-
-      subtotal += precioEfectivo * it.cantidad;
+      if (r.stock < it.cantidad) {
+        problemas.push(r.stock === 0 ? `${r.titulo}: agotado` : `${r.titulo}: solo quedan ${r.stock}`);
+        continue;
+      }
+      subtotal += r.precio * it.cantidad;
       lineas.push({
         producto_id: it.producto_id,
-        variante_id: varianteIdFinal,
-        variante_nombre: varianteNombreFinal,
         cantidad: it.cantidad,
-        precio_unitario: precioEfectivo,
+        precio_unitario: r.precio,
+        // Solo las líneas con variante llevan estas columnas: los productos simples se insertan igual que antes
+        ...(r.variante ? { variante_id: r.variante.id, variante_nombre: r.variante.nombre } : {}),
       });
-      lineasCorreo.push({
-        nombre: varianteNombreFinal ? `${p.nombre} — ${varianteNombreFinal}` : p.nombre,
-        cantidad: it.cantidad,
-        precio_unitario: precioEfectivo,
-      });
+      lineasCorreo.push({ nombre: r.titulo, cantidad: it.cantidad, precio_unitario: r.precio });
     }
 
     if (problemas.length) {
       throw new ErrorPedido(409, `Cambió el inventario: ${[...new Set(problemas)].join("; ")}. Revisa tu carrito.`);
     }
 
+    // 2) Total calculado en el servidor (subtotal + envío)
     subtotal = redondear(subtotal);
     const envio = subtotal >= ENVIO_GRATIS ? 0 : COSTO_ENVIO;
     const total = redondear(subtotal + envio);
 
+    // 3) Inserta el pedido con folio único (reintenta si el folio ya existe)
     let pedido = null;
     for (let intento = 0; intento < 5; intento++) {
       const { data, error } = await supabase
@@ -210,10 +182,11 @@ export default async function handler(req, res) {
         .select("id, folio")
         .single();
       if (!error) { pedido = data; break; }
-      if (error.code !== "23505") throw error;
+      if (error.code !== "23505") throw error; // 23505 = folio duplicado
     }
     if (!pedido) throw new Error("No se pudo generar un folio único");
 
+    // 4) Inserta las partidas; si falla, elimina el pedido para no dejarlo huérfano
     const { error: errItems } = await supabase
       .from("pedido_items")
       .insert(lineas.map((l) => ({ pedido_id: pedido.id, ...l })));
@@ -223,6 +196,10 @@ export default async function handler(req, res) {
       throw errItems;
     }
 
+    // 5) El stock NO se descuenta todavía: se hará al confirmar el pago
+
+    // 6) Correo de confirmación (best effort): cualquier fallo se registra y NO afecta al pedido ya creado.
+    //    Se espera (await) porque Vercel congela la función en cuanto se envía la respuesta.
     try {
       const destino = cliente_correo ?? (await correoDeUsuario(supabase, user_id));
       if (destino) {
@@ -255,6 +232,7 @@ export default async function handler(req, res) {
     return res.status(500).json({
       ok: false,
       error: "No se pudo registrar tu pedido. Inténtalo de nuevo.",
+      // El detalle interno solo sale con DEBUG_PAGOS=1, igual que en crear-pago.js
       ...(process.env.DEBUG_PAGOS === "1"
         ? { debug: { name: e?.name, message: e?.message, code: e?.code, details: e?.details, hint: e?.hint } }
         : {}),

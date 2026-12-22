@@ -4,7 +4,7 @@ import { Galeria, Cantidad } from "./VistaRapidaModal";
 import { InsigniaStock } from "./ProductoCard";
 import { Corazon, Huellita } from "./Kawaii";
 import { ENVIO_GRATIS, mxn } from "../config/tienda";
-import { cantidadEnCarrito, infoStock } from "../hooks/useProductos";
+import { infoStock, cantidadEnCarrito } from "../hooks/useProductos";
 import { alClicEnlace, rutaCategoria } from "../hooks/useRuta";
 import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabase";
@@ -29,7 +29,7 @@ function Estrellas({ valor, size = 16 }) {
 
 function useResenas(productoId) {
   const [lista, setLista] = useState([]);
-  const [estado, setEstado] = useState("cargando");
+  const [estado, setEstado] = useState("cargando"); // cargando | listo | error
 
   const cargar = useCallback(async () => {
     if (!productoId) return;
@@ -58,7 +58,7 @@ function useFicha(productoId) {
   const lista = (v) => (Array.isArray(v) ? v : []);
   return {
     secciones: lista(ficha.caracteristicas).filter((s) => lista(s?.items).length),
-    variantesVisuales: lista(ficha.variantes).filter((v) => v?.nombre && v?.imagen),
+    variantes: lista(ficha.variantes).filter((v) => v?.nombre && v?.imagen),
   };
 }
 
@@ -135,15 +135,9 @@ export default function ProductoDetallePage({ p, sinCatalogo, carrito, agregar, 
   const opiniones = useRef(null);
   const { user } = useAuth();
   const { lista, estado, cargar } = useResenas(p?.id);
-  const { secciones, variantesVisuales } = useFicha(p?.id);
-  const [varianteSel, setVarianteSel] = useState(null);
-  const [varianteVisual, setVarianteVisual] = useState(null);
-
-  useEffect(() => {
-    setVarianteSel(null);
-    setVarianteVisual(null);
-    setN(1);
-  }, [p?.id]);
+  const { secciones, variantes: modelosFoto } = useFicha(p?.id);
+  const [modelo, setModelo] = useState(null); // selector antiguo (solo cambia la foto), para productos sin variantes reales
+  const [eligio, setEligio] = useState(null); // id de la variante elegida (tabla producto_variantes)
 
   if (!p) {
     return (
@@ -158,34 +152,23 @@ export default function ProductoDetallePage({ p, sinCatalogo, carrito, agregar, 
     );
   }
 
-  const variantesDB = Array.isArray(p.variantes) ? p.variantes : [];
-  const tieneVariantes = variantesDB.length > 0;
-  const sinSeleccion = tieneVariantes && !varianteSel;
-
-  const precioActual = varianteSel ? (varianteSel.precio ?? p.precio) : p.precio;
-  const stockActual = varianteSel ? varianteSel.stock : p.stock;
-  const enCarritoActual = sinSeleccion ? 0 : cantidadEnCarrito(carrito, p, varianteSel?.id ?? null);
-
-  const info = infoStock(p, enCarritoActual, stockActual);
+  // Variantes reales: con una sola opción se elige sola; con varias hay que elegir antes de comprar
+  const opciones = p.variantes ?? [];
+  const variante = opciones.length === 1 ? opciones[0] : (opciones.find((v) => v.id === eligio) ?? null);
+  const necesitaElegir = opciones.length > 0 && !variante;
+  const enCarrito = cantidadEnCarrito(carrito, p, variante);
+  const info = infoStock(variante ?? p, enCarrito);
   const cant = Math.min(Math.max(1, n), Math.max(1, info.disp));
+  const precio = variante ? variante.precio : opciones.length ? Math.min(...opciones.map((v) => v.precio)) : p.precio;
+  const desde = necesitaElegir && new Set(opciones.map((v) => v.precio)).size > 1;
+  // El "antes" del producto solo aplica a precios que son el del producto (no a una variante con precio propio)
+  const antes = !opciones.length || (variante ? !variante.precioPropio : opciones.every((v) => !v.precioPropio)) ? p.antes : null;
+  const fotoElegida = variante?.imagen || (opciones.length ? "" : modelo?.imagen) || "";
   const total = lista.length;
   const promedio = total ? lista.reduce((s, r) => s + r.estrellas, 0) / total : 0;
   const mia = user ? lista.find((r) => r.user_id === user.id) : null;
+  // "Ver más" solo cuando hay algo que desplegar
   const larga = (p.desc?.length ?? 0) > 180 || (p.desc?.split("\n").length ?? 0) > 4 || Boolean(p.sku);
-
-  const imagenActiva = varianteSel?.imagen_url || varianteVisual?.imagen || "";
-  const puedeComprar = !sinSeleccion && stockActual > 0;
-  const puedeAgregar = !sinSeleccion && !info.agotado;
-
-  const construirPayload = () => ({
-    ...p,
-    precio: precioActual,
-    stock: stockActual,
-    imagen: imagenActiva || p.imagen,
-    foto: imagenActiva || p.foto,
-    variante_id: varianteSel?.id ?? null,
-    variante_nombre: varianteSel?.nombre ?? null,
-  });
 
   return (
     <main className="mx-auto max-w-6xl space-y-4 px-4 py-4">
@@ -203,8 +186,8 @@ export default function ProductoDetallePage({ p, sinCatalogo, carrito, agregar, 
       <article className="grid overflow-hidden rounded-[28px] border border-slate-200 bg-white shadow-[0_16px_40px_-24px_rgba(11,29,58,.4)] md:grid-cols-[1.15fr_1fr]">
         <div className="min-w-0 md:border-r md:border-slate-100">
           <Galeria
-            key={imagenActiva || "base"}
-            p={imagenActiva ? { ...p, imagenes: [imagenActiva, ...(p.imagenes ?? []).filter((u) => u !== imagenActiva)] } : p}
+            key={fotoElegida || "base"}
+            p={fotoElegida ? { ...p, imagenes: [fotoElegida, ...(p.imagenes ?? []).filter((u) => u !== fotoElegida)] } : p}
             alto="h-80 sm:h-[30rem]"
           />
         </div>
@@ -219,100 +202,67 @@ export default function ProductoDetallePage({ p, sinCatalogo, carrito, agregar, 
             )}
           </button>
           <div>
-            {p.antes && <s className="text-slate-400">{mxn(p.antes)}</s>}
+            {antes && <s className="text-slate-400">{mxn(antes)}</s>}
             <p className="flex flex-wrap items-center gap-3 text-4xl font-extrabold text-[#0B1D3A]">
-              {mxn(precioActual)}
-              {p.antes > precioActual && <span className="rounded-full bg-amber-300 px-3 py-1 text-sm">-{Math.round((1 - precioActual / p.antes) * 100)}%</span>}
+              {desde && <span className="text-base font-bold text-slate-500">Desde</span>}
+              {mxn(precio)}
+              {antes > precio && <span className="rounded-full bg-amber-300 px-3 py-1 text-sm">-{Math.round((1 - precio / antes) * 100)}%</span>}
             </p>
-            {p.antes && p.antes > precioActual && <p className="flex items-center gap-1 text-sm font-semibold text-green-700"><Corazon size={12} />Ahorras {mxn(p.antes - precioActual)}</p>}
+            {antes && <p className="flex items-center gap-1 text-sm font-semibold text-green-700"><Corazon size={12} />Ahorras {mxn(antes - precio)}</p>}
           </div>
-
-          {tieneVariantes && (
-            <div className="space-y-2 rounded-2xl border border-sky-100 bg-sky-50/50 p-3.5">
-              <p className="text-sm text-slate-600">
-                Variante: <b className="text-[#0B1D3A]">{varianteSel ? varianteSel.nombre : "elige una opción para continuar"}</b>
-              </p>
-              <div className="flex flex-wrap gap-2" role="group" aria-label="Variantes del producto">
-                {variantesDB.map((v) => {
-                  const activa = varianteSel?.id === v.id;
-                  const sinStock = v.stock <= 0;
+          {opciones.length > 0 && (
+            <div>
+              <p className="text-sm text-slate-600">Opción: <b className="text-[#0B1D3A]">{variante?.nombre ?? "elige una"}</b></p>
+              <div className="mt-2 flex flex-wrap gap-2" role="group" aria-label="Opciones del producto">
+                {opciones.map((v) => {
+                  const activa = variante?.id === v.id;
                   return (
                     <button
                       key={v.id}
                       type="button"
-                      onClick={() => { setVarianteSel(v); setN(1); }}
+                      onClick={() => { setEligio(v.id); setN(1); }}
                       aria-pressed={activa}
-                      className={`inline-flex items-center gap-2 rounded-xl border-2 px-3 py-2 text-sm font-bold transition ${
-                        activa
-                          ? "border-[#0B1D3A] bg-[#0B1D3A] text-white"
-                          : sinStock
-                            ? "border-slate-200 bg-slate-100 text-slate-400"
-                            : "border-slate-200 bg-white text-[#0B1D3A] hover:border-sky-400"
-                      } ${foco}`}
+                      className={`flex items-center gap-2 rounded-xl border-2 px-3 py-2 text-left text-sm font-bold ${activa ? "border-[#0B1D3A] bg-sky-50 text-[#0B1D3A]" : "border-slate-200 bg-white text-slate-700 hover:border-amber-400"} ${v.stock <= 0 ? "opacity-60" : ""} ${foco}`}
                     >
-                      {v.imagen_url && (
-                        <img src={v.imagen_url} alt="" className="h-6 w-6 rounded bg-white object-cover" />
-                      )}
-                      <span>{v.nombre}</span>
-                      {v.precio !== null && (
-                        <span className={`text-xs ${activa ? "text-amber-300" : "text-slate-500"}`}>{mxn(v.precio)}</span>
-                      )}
-                      {sinStock && <span className="text-[11px] font-semibold">(Agotado)</span>}
+                      {v.imagen && <img src={v.imagen} alt="" className="h-8 w-8 rounded object-contain" />}
+                      <span>
+                        {v.nombre}
+                        {v.stock <= 0 && <span className="block text-xs font-semibold text-slate-500">Agotado</span>}
+                      </span>
                     </button>
                   );
                 })}
               </div>
+              {necesitaElegir && <p className="mt-2 text-sm font-semibold text-amber-800">Elige una opción para continuar.</p>}
             </div>
           )}
-
-          {!tieneVariantes && variantesVisuales.length > 0 && (
+          {opciones.length === 0 && modelosFoto.length > 0 && (
             <div>
-              <p className="text-sm text-slate-600">Modelo: <b className="text-[#0B1D3A]">{varianteVisual?.nombre ?? "elige para ver su foto"}</b></p>
+              <p className="text-sm text-slate-600">Modelo: <b className="text-[#0B1D3A]">{modelo?.nombre ?? "elige para ver su foto"}</b></p>
               <div className="mt-2 flex flex-wrap gap-2">
-                {variantesVisuales.map((v) => (
-                  <button key={v.nombre} type="button" onClick={() => setVarianteVisual(v)} aria-label={v.nombre} aria-pressed={varianteVisual?.nombre === v.nombre} className={`rounded-xl border-2 p-1 ${varianteVisual?.nombre === v.nombre ? "border-[#0B1D3A]" : "border-slate-200"} ${foco}`}>
+                {modelosFoto.map((v) => (
+                  <button key={v.nombre} onClick={() => setModelo(v)} aria-label={v.nombre} aria-pressed={modelo?.nombre === v.nombre} className={`rounded-xl border-2 p-1 ${modelo?.nombre === v.nombre ? "border-[#0B1D3A]" : "border-slate-200"} ${foco}`}>
                     <img src={v.imagen} alt="" className="h-14 w-14 object-contain" />
                   </button>
                 ))}
               </div>
             </div>
           )}
-
           <div className="flex gap-3 rounded-2xl bg-sky-50 p-4 text-sm text-slate-700">
             <Truck size={20} className="shrink-0 text-blue-800" aria-hidden="true" />
             <div>
               <p className="font-extrabold text-[#0B1D3A]">Llega en 2–4 días hábiles</p>
-              <p>{precioActual * cant >= ENVIO_GRATIS ? "Este pedido tiene envío gratis" : `Envío gratis en compras desde ${mxn(ENVIO_GRATIS)}`}</p>
+              <p>{precio * cant >= ENVIO_GRATIS ? "Este pedido tiene envío gratis" : `Envío gratis en compras desde ${mxn(ENVIO_GRATIS)}`}</p>
             </div>
           </div>
-
-          {sinSeleccion ? (
-            <p role="status" className="rounded-xl bg-amber-50 px-3 py-2 text-sm font-semibold text-amber-900">
-              Selecciona una variante para ver disponibilidad y comprar.
-            </p>
-          ) : (
-            <div aria-live="polite"><InsigniaStock info={info} /></div>
-          )}
-
-          {!sinSeleccion && !info.agotado && <Cantidad valor={cant} cambiar={setN} max={info.disp} />}
-
+          <div aria-live="polite">{!necesitaElegir && <InsigniaStock info={info} />}</div>
+          {!necesitaElegir && !info.agotado && <Cantidad valor={cant} cambiar={setN} max={info.disp} />}
           <div className="grid gap-2">
-            <button
-              type="button"
-              onClick={() => { onComprar(construirPayload(), info.disp > 0 ? cant : 0); setN(1); }}
-              disabled={!puedeComprar}
-              className={`${boton} bg-[#0B1D3A] text-white hover:bg-blue-900`}
-            >
+            <button onClick={() => { if (necesitaElegir) return; onComprar(p, info.disp > 0 ? cant : 0, variante); setN(1); }} disabled={necesitaElegir || (variante ?? p).stock <= 0} className={`${boton} bg-[#0B1D3A] text-white hover:bg-blue-900`}>
               Comprar ahora
             </button>
-            <button
-              type="button"
-              onClick={() => { agregar(construirPayload(), cant); setN(1); }}
-              disabled={!puedeAgregar}
-              className={`${boton} inline-flex items-center justify-center gap-2 bg-amber-300 text-[#0B1D3A] hover:bg-amber-200`}
-            >
-              <ShoppingBag size={18} aria-hidden="true" />
-              {sinSeleccion ? "Elige una variante" : info.agotado ? "Agotado" : "Agregar al carrito"}
+            <button onClick={() => { if (necesitaElegir) return; agregar(p, cant, variante); setN(1); }} disabled={necesitaElegir || info.agotado} className={`${boton} inline-flex items-center justify-center gap-2 bg-amber-300 text-[#0B1D3A] hover:bg-amber-200`}>
+              <ShoppingBag size={18} aria-hidden="true" />{necesitaElegir ? "Elige una opción" : info.agotado ? "Agotado" : "Agregar al carrito"}
             </button>
           </div>
           <ul className="grid grid-cols-3 gap-2 border-t border-slate-100 pt-4 text-center text-xs font-semibold text-slate-600">

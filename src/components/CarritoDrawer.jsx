@@ -7,6 +7,7 @@ import {
   mxn, leer, guardar, btn, btnWA, campo, CORREO_VALIDO,
 } from "../config/tienda";
 
+// Aviso que se muestra al volver de Mercado Pago (?pago=exito|pendiente|fallo&folio=PS-XXXXX)
 const AVISOS_PAGO = {
   exito: {
     Icono: CheckCircle2,
@@ -31,6 +32,7 @@ const AVISOS_PAGO = {
   },
 };
 
+// Se renderiza en la página (arriba del hero), no dentro del drawer
 export function AvisoPago({ aviso, cerrar }) {
   const a = AVISOS_PAGO[aviso.tipo];
   const { Icono } = a;
@@ -48,6 +50,7 @@ export function AvisoPago({ aviso, cerrar }) {
   );
 }
 
+// Pantalla que se muestra dentro del carrito cuando el pedido ya quedó registrado (SPEI)
 function PedidoConfirmado({ pedido, seguir, avisar }) {
   const copiarClabe = async () => {
     try {
@@ -111,15 +114,21 @@ function PedidoConfirmado({ pedido, seguir, avisar }) {
   );
 }
 
+/**
+ * Estado y lógica del checkout. Vive en un hook (llamado desde App) y no dentro del drawer para que:
+ *  - lo escrito en el formulario sobreviva a cerrar y reabrir el carrito (igual que antes),
+ *  - App pueda mostrar <AvisoPago> y reiniciar `pedidoCreado` cuando se agrega un producto.
+ */
 export function useCheckout({ user, perfil, getToken, items, setCarrito, recargar, pedirCuenta }) {
-  const [metodoPago, setMetodoPago] = useState("spei");
+  const [metodoPago, setMetodoPago] = useState("spei"); // spei | mp
   const [cliente, setCliente] = useState({ nombre: "", telefono: "", correo: "" });
   const [enviando, setEnviando] = useState(false);
   const [errorPedido, setErrorPedido] = useState("");
-  const [pedidoCreado, setPedidoCreado] = useState(null);
-  const [avisoPago, setAvisoPago] = useState(null);
+  const [pedidoCreado, setPedidoCreado] = useState(null); // { folio, total, nombre } (solo SPEI)
+  const [avisoPago, setAvisoPago] = useState(null); // { tipo: exito|pendiente|fallo, folio } al volver de Mercado Pago
   const esMP = metodoPago === "mp";
 
+  // Con sesión iniciada, autocompleta nombre, teléfono y correo sin pisar lo que ya escribió la persona
   useEffect(() => {
     if (!user) return;
     setCliente((c) => ({
@@ -129,6 +138,7 @@ export function useCheckout({ user, perfil, getToken, items, setCarrito, recarga
     }));
   }, [user?.id, perfil?.nombre, perfil?.telefono]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Al volver de Mercado Pago: lee ?pago=...&folio=..., muestra el aviso y, si fue exitoso, vacía el carrito
   useEffect(() => {
     let params;
     try { params = new URLSearchParams(window.location.search); } catch { return; }
@@ -140,6 +150,7 @@ export function useCheckout({ user, perfil, getToken, items, setCarrito, recarga
       setCarrito({});
       setPedidoCreado(null);
     }
+    // Limpia la URL para que al recargar no se repita el aviso
     params.delete("pago");
     params.delete("folio");
     const resto = params.toString();
@@ -147,21 +158,26 @@ export function useCheckout({ user, perfil, getToken, items, setCarrito, recarga
     window.scrollTo({ top: 0 });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // Si el cliente regresa con "Atrás" desde Mercado Pago, la página puede restaurarse con el botón bloqueado
   useEffect(() => {
     const restaurada = (e) => { if (e.persisted) setEnviando(false); };
     window.addEventListener("pageshow", restaurada);
     return () => window.removeEventListener("pageshow", restaurada);
   }, []);
 
+  // Envía el pedido al servidor. El servidor ignora precios del cliente y calcula el total real.
+  // SPEI → /api/crear-pedido (muestra los datos de transferencia)
+  // Tarjeta / OXXO → /api/crear-pago (redirige al checkout de Mercado Pago)
   const confirmarPedido = async () => {
     if (enviando) return;
-    if (!user) return pedirCuenta();
+    if (!user) return pedirCuenta(); // comprar requiere cuenta
     const nombre = cliente.nombre.replace(/\s+/g, " ").trim();
     const telefono = cliente.telefono.replace(/\D/g, "");
     const correo = cliente.correo.trim();
     if (nombre.length < 3) return setErrorPedido("Escribe tu nombre completo.");
     if (telefono.length !== 10) return setErrorPedido("El teléfono debe tener 10 dígitos.");
     if (esMP && !CORREO_VALIDO.test(correo)) return setErrorPedido("Escribe un correo válido para tu pago con Mercado Pago.");
+    // En SPEI el correo es opcional, pero si lo escribe debe ser válido para poder enviarle los datos de transferencia
     if (!esMP && correo && !CORREO_VALIDO.test(correo)) return setErrorPedido("El correo no es válido. Corrígelo o déjalo vacío.");
 
     setEnviando(true);
@@ -169,7 +185,7 @@ export function useCheckout({ user, perfil, getToken, items, setCarrito, recarga
     let redirigiendo = false;
     try {
       const token = await getToken();
-      if (!token) { pedirCuenta(); return; }
+      if (!token) { pedirCuenta(); return; } // sesión vencida
       const resp = await fetch(esMP ? "/api/crear-pago" : "/api/crear-pedido", {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
@@ -177,16 +193,12 @@ export function useCheckout({ user, perfil, getToken, items, setCarrito, recarga
           cliente_nombre: nombre,
           cliente_telefono: telefono,
           ...(esMP ? { cliente_correo: correo } : { metodo_pago: "spei", ...(correo ? { cliente_correo: correo } : {}) }),
-          items: items.map((p) => ({
-            producto_id: p.id,
-            ...(p.variante_id ? { variante_id: p.variante_id } : {}),
-            cantidad: p.cantidad,
-          })),
+          items: items.map((p) => ({ producto_id: p.id, ...(p.variante_id ? { variante_id: p.variante_id } : {}), cantidad: p.cantidad })),
         }),
       });
       const data = await resp.json().catch(() => null);
       if (!resp.ok || !data?.ok) {
-        if (resp.status === 409) recargar();
+        if (resp.status === 409) recargar(); // el inventario cambió: recarga existencias
         throw new Error(data?.error || "No se pudo registrar tu pedido. Inténtalo de nuevo.");
       }
 
@@ -194,6 +206,7 @@ export function useCheckout({ user, perfil, getToken, items, setCarrito, recarga
         if (typeof data.checkout_url !== "string" || !/^https:\/\//i.test(data.checkout_url)) {
           throw new Error("No pudimos abrir Mercado Pago. Inténtalo de nuevo.");
         }
+        // El carrito se conserva: se vacía al volver con ?pago=exito
         redirigiendo = true;
         window.location.assign(data.checkout_url);
         return;
@@ -206,7 +219,7 @@ export function useCheckout({ user, perfil, getToken, items, setCarrito, recarga
     } catch (e) {
       setErrorPedido(e instanceof TypeError ? "No pudimos conectarnos. Revisa tu conexión e inténtalo de nuevo." : e.message);
     } finally {
-      if (!redirigiendo) setEnviando(false);
+      if (!redirigiendo) setEnviando(false); // al redirigir, el botón queda bloqueado para evitar pedidos dobles
     }
   };
 
@@ -265,17 +278,15 @@ export default function CarritoDrawer({
                 </div>
               )}
               {items.map((p) => (
-                <div key={p.clave} className="flex gap-3 rounded-2xl border border-slate-200 bg-white p-3">
+                <div key={p.llave} className="flex gap-3 rounded-2xl border border-slate-200 bg-white p-3">
                   <Foto p={p} compacta className="h-20 w-20 flex-shrink-0 overflow-hidden rounded-lg text-xs" />
                   <div className="flex-1">
                     <p className="line-clamp-2 text-sm font-semibold">{p.nombre}</p>
-                    {p.variante_nombre && (
-                      <p className="mt-0.5 text-xs font-bold text-blue-900">Variante: {p.variante_nombre}</p>
-                    )}
-                    <p className="mb-2 mt-1 font-extrabold">{mxn(p.precio * p.cantidad)}</p>
-                    <Cantidad valor={p.cantidad} max={p.stock} cambiar={(n) => setCarrito((c) => ({ ...c, [p.clave]: Math.max(1, Math.min(p.stock, n)) }))} />
+                    {p.variante_nombre && <p className="line-clamp-1 text-xs text-slate-500">{p.variante_nombre}</p>}
+                    <p className="mb-2 font-extrabold">{mxn(p.precio * p.cantidad)}</p>
+                    <Cantidad valor={p.cantidad} max={p.stock} cambiar={(n) => setCarrito((c) => ({ ...c, [p.llave]: Math.max(1, Math.min(p.stock, n)) }))} />
                   </div>
-                  <button aria-label={`Eliminar ${p.nombre}${p.variante_nombre ? ` (${p.variante_nombre})` : ""}`} onClick={() => quitar(p.clave)} className="self-start p-1 text-slate-400 hover:text-red-600"><Trash2 size={18} /></button>
+                  <button aria-label={`Eliminar ${p.nombre}${p.variante_nombre ? ` — ${p.variante_nombre}` : ""}`} onClick={() => quitar(p.llave)} className="self-start p-1 text-slate-400 hover:text-red-600"><Trash2 size={18} /></button>
                 </div>
               ))}
             </div>

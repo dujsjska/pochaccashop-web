@@ -2,58 +2,22 @@ import { useEffect, useState } from "react";
 import { supabase, urlImagen } from "../lib/supabase";
 import { numero } from "../config/tienda";
 
-const SEP_VARIANTE = ":";
-
-export function claveCarrito(productoId, varianteId = null) {
-  const pid = String(productoId || "").trim();
-  const vid = varianteId ? String(varianteId).trim() : "";
-  return vid ? `${pid}${SEP_VARIANTE}${vid}` : pid;
-}
-
-export function parsearClaveCarrito(clave) {
-  const raw = String(clave || "");
-  const idx = raw.indexOf(SEP_VARIANTE);
-  if (idx === -1) return { productoId: raw, varianteId: null };
-  return {
-    productoId: raw.slice(0, idx),
-    varianteId: raw.slice(idx + 1) || null,
-  };
-}
-
+// Junta las imágenes del producto (columna imagenes text[]), sin vacíos ni repetidas.
+// Acepta URLs completas o nombres de archivo dentro del bucket "productos".
 export function leerImagenes(valor) {
   const lista = Array.isArray(valor) ? valor : [];
   return [...new Set(lista.map((v) => urlImagen(v)).filter(Boolean))];
 }
 
-function normalizarVariante(v, precioBase) {
-  const precioRaw = v?.precio;
-  const precioNum = precioRaw === null || precioRaw === undefined || precioRaw === "" ? null : numero(precioRaw);
-  const precio = precioNum && precioNum > 0 ? precioNum : null;
-  const imagenUrl = v?.imagen_url ? urlImagen(v.imagen_url) : "";
-  return {
-    id: String(v.id),
-    producto_id: String(v.producto_id),
-    nombre: String(v.nombre || "").trim(),
-    precio,
-    precioEfectivo: precio ?? precioBase,
-    stock: Math.max(0, Math.floor(numero(v.stock))),
-    imagen_url: imagenUrl || null,
-    activo: v.activo !== false,
-  };
-}
-
-export function filaAProducto(f, orden = 0, variantesRaw = []) {
+// Convierte una fila de Supabase al formato que usan tarjetas, galería, carrito y PromocionesSection
+export function filaAProducto(f, orden = 0) {
   const precio = numero(f.precio);
   const antes = numero(f.precio_anterior);
   const imagenes = leerImagenes(f.imagenes);
   const cat = Array.isArray(f.categorias) ? f.categorias[0] : f.categorias;
-  const variantes = (Array.isArray(variantesRaw) ? variantesRaw : [])
-    .filter((v) => v && v.id && v.activo !== false && String(v.nombre || "").trim())
-    .map((v) => normalizarVariante(v, precio));
-
   return {
-    id: f.id,
-    orden,
+    id: f.id, // uuid (texto)
+    orden, // posición original (created_at), reemplaza el orden por id numérico
     sku: f.sku || "",
     nombre: (f.nombre || "").trim(),
     categoria: (cat?.nombre || "").trim() || "Otros",
@@ -66,47 +30,74 @@ export function filaAProducto(f, orden = 0, variantesRaw = []) {
     foto: imagenes[0] || "",
     stock: Math.max(0, Math.floor(numero(f.stock))),
     promos: Array.isArray(f.promos) ? f.promos.map((x) => String(x).trim()).filter(Boolean) : [],
-    variantes,
+    variantes: [], // variantes activas (tabla producto_variantes); vacío = producto simple
   };
 }
 
-export function resolverObjetivoStock(p, varianteId = null) {
-  if (varianteId && Array.isArray(p?.variantes) && p.variantes.length > 0) {
-    const v = p.variantes.find((x) => String(x.id) === String(varianteId));
-    if (v) {
-      return {
-        variante: v,
-        stock: v.stock,
-        precio: v.precio ?? p.precio,
-        clave: claveCarrito(p.id, v.id),
-      };
-    }
-  }
+// Llave de una línea del carrito: producto simple → "<producto_id>"; con variante → "<producto_id>:<variante_id>"
+export const llaveCarrito = (productoId, varianteId) => (varianteId ? `${productoId}:${varianteId}` : String(productoId));
+
+// Fila de producto_variantes → variante lista para la UI. `precio` ya viene resuelto:
+// si la variante no tiene precio propio (NULL) usa el del producto.
+export function filaAVariante(f, precioBase) {
+  const propio = numero(f.precio);
   return {
-    variante: null,
-    stock: p.stock,
-    precio: p.precio,
-    clave: claveCarrito(p.id, null),
+    id: f.id,
+    nombre: (f.nombre || "").trim(),
+    precio: propio > 0 ? propio : precioBase,
+    precioPropio: propio > 0,
+    stock: Math.max(0, Math.floor(numero(f.stock))),
+    imagen: urlImagen(f.imagen_url) || "",
   };
 }
 
-export const cantidadEnCarrito = (carrito, p, varianteId = null) => {
-  const { stock, clave } = resolverObjetivoStock(p, varianteId);
-  return Math.min(stock, Math.max(0, Math.floor(Number(carrito?.[clave]) || 0)));
-};
+// Si el producto tiene variantes activas, su stock total pasa a ser la suma de las variantes
+// (así tarjetas e insignias muestran la disponibilidad real). Sin variantes devuelve el producto intacto.
+function conVariantes(p, filas) {
+  const variantes = (filas ?? []).map((f) => filaAVariante(f, p.precio)).filter((v) => v.id && v.nombre);
+  if (!variantes.length) return p;
+  return { ...p, variantes, stock: variantes.reduce((s, v) => s + v.stock, 0) };
+}
 
-export function infoStock(p, enCarrito, stockOverride = null) {
-  const stockBase = stockOverride === null ? p.stock : Math.max(0, Math.floor(Number(stockOverride) || 0));
-  const disp = Math.max(0, stockBase - enCarrito);
+// Unidades en el carrito. Sin `v`: producto simple, o el total de todas sus variantes si las tiene.
+// Con `v`: solo esa variante. Nunca negativas ni mayores al stock.
+export function cantidadEnCarrito(carrito, p, v = null) {
+  if (!v && p.variantes?.length) return p.variantes.reduce((s, x) => s + cantidadEnCarrito(carrito, p, x), 0);
+  const tope = v ? v.stock : p.stock;
+  return Math.min(tope, Math.max(0, Math.floor(Number(carrito[llaveCarrito(p.id, v?.id)]) || 0)));
+}
+
+// Stock disponible = stock total - lo que ya está en el carrito. Devuelve etiqueta y estado del botón.
+// `p` puede ser un producto o una variante: solo se usa `.stock`.
+export function infoStock(p, enCarrito) {
+  const disp = Math.max(0, p.stock - enCarrito);
   if (disp === 0) return { disp, agotado: true, texto: "Agotado", clase: "bg-slate-200 text-slate-600", punto: "bg-slate-400" };
   if (disp > 5) return { disp, agotado: false, texto: "Disponible", clase: "bg-lime-100 text-lime-800", punto: "bg-lime-600" };
   const texto = disp === 1 ? "Última pieza" : enCarrito === 0 ? `Últimas ${disp} piezas` : `Quedan ${disp}`;
   return { disp, agotado: false, texto, clase: "bg-amber-100 text-amber-800", punto: "bg-amber-500" };
 }
 
+// Variantes activas de todos los productos. Si falla (p. ej. aún no existe la tabla), el catálogo
+// sigue funcionando sin variantes en lugar de romperse.
+async function cargarVariantesActivas(signal) {
+  try {
+    const { data, error } = await supabase
+      .from("producto_variantes")
+      .select("id, producto_id, nombre, precio, stock, imagen_url, created_at")
+      .eq("activo", true)
+      .order("created_at", { ascending: true })
+      .abortSignal(signal);
+    if (error) throw error;
+    return data ?? [];
+  } catch {
+    return [];
+  }
+}
+
+// Carga el catálogo activo desde Supabase. `recargar()` reintenta (botón Reintentar y recarga tras un 409).
 export default function useProductos() {
   const [productos, setProductos] = useState([]);
-  const [estado, setEstado] = useState("cargando");
+  const [estado, setEstado] = useState("cargando"); // cargando | listo | error
   const [intento, setIntento] = useState(0);
 
   useEffect(() => {
@@ -115,41 +106,28 @@ export default function useProductos() {
     setEstado("cargando");
     (async () => {
       try {
-        const { data, error } = await supabase
-          .from("productos")
-          .select("id, sku, nombre, precio, precio_anterior, stock, descripcion, imagenes, promos, created_at, categorias(nombre, slug)")
-          .eq("activo", true)
-          .order("created_at", { ascending: true })
-          .abortSignal(control.signal);
-        if (error) throw error;
-
-        const filas = data ?? [];
-        const ids = filas.map((f) => f.id).filter(Boolean);
-        const variantesPorProducto = new Map();
-
-        if (ids.length > 0) {
-          const { data: variantesData, error: errVar } = await supabase
-            .from("producto_variantes")
-            .select("id, producto_id, nombre, precio, stock, imagen_url, activo, created_at")
-            .in("producto_id", ids)
+        const [resp, filasVariantes] = await Promise.all([
+          supabase
+            .from("productos")
+            .select("id, sku, nombre, precio, precio_anterior, stock, descripcion, imagenes, promos, created_at, categorias(nombre, slug)")
             .eq("activo", true)
             .order("created_at", { ascending: true })
-            .abortSignal(control.signal);
+            .abortSignal(control.signal),
+          cargarVariantesActivas(control.signal),
+        ]);
+        const { data, error } = resp;
+        if (error) throw error;
 
-          if (!errVar && Array.isArray(variantesData)) {
-            for (const v of variantesData) {
-              const key = String(v.producto_id);
-              const lista = variantesPorProducto.get(key) || [];
-              lista.push(v);
-              variantesPorProducto.set(key, lista);
-            }
-          }
+        const porProducto = new Map();
+        for (const v of filasVariantes) {
+          const k = String(v.producto_id);
+          if (!porProducto.has(k)) porProducto.set(k, []);
+          porProducto.get(k).push(v);
         }
-
         setProductos(
-          filas
-            .map((f, idx) => filaAProducto(f, idx, variantesPorProducto.get(String(f.id)) || []))
-            .filter((p) => p.id && p.nombre && p.precio > 0)
+          (data ?? [])
+            .map((f, i) => conVariantes(filaAProducto(f, i), porProducto.get(String(f.id))))
+            .filter((p) => p.id && p.nombre && p.precio > 0),
         );
         setEstado("listo");
       } catch (e) {
