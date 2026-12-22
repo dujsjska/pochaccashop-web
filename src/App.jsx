@@ -11,12 +11,13 @@ import CatalogoSection from "./components/CatalogoSection";
 import { Modal } from "./components/VistaRapidaModal";
 import ProductoDetallePage from "./components/ProductoDetallePage";
 import ListaRegalos from "./components/ListaRegalos";
-import useRuta, { rutaCategoria, rutaProducto, alClicEnlace, RUTA_CONFIGURACION, RUTA_REGALOS } from "./hooks/useRuta";
+import useRuta, { rutaCategoria, rutaProducto, alClicEnlace, RUTA_CONFIGURACION, RUTA_REGALOS, RUTA_CARRITO } from "./hooks/useRuta";
 import CarritoDrawer, { AvisoPago, useCheckout } from "./components/CarritoDrawer";
 import useProductos, { cantidadEnCarrito, llaveCarrito } from "./hooks/useProductos";
 import useListaRegalos from "./hooks/useListaRegalos";
-import { calcularMayoreo } from "./utils/mayoreo";
-import { ENVIO_GRATIS, COSTO_ENVIO, CLAVE_CARRITO, CONTACTO, POLITICAS, mxn, leerCarrito, btn } from "./config/tienda";
+import useCarritoEstado from "./hooks/useCarritoEstado";
+import CarritoPage from "./components/CarritoPage";
+import { ENVIO_GRATIS, CLAVE_CARRITO, CONTACTO, POLITICAS, mxn, leerCarrito, btn } from "./config/tienda";
 
 function DatosContacto() {
   const enlaces = [
@@ -30,35 +31,6 @@ function DatosContacto() {
       {enlaces.map(([texto, url]) => <a key={url} href={url} target="_blank" rel="noreferrer" className="font-semibold underline">{texto}</a>)}
     </div>
   );
-}
-
-// Línea del carrito: producto simple (v = null) o una variante concreta. `llave` identifica la línea
-// (producto_id o producto_id:variante_id); `id` sigue siendo el del producto, que es lo que espera el servidor.
-function lineaCarrito(p, v, cantidad) {
-  const base = { ...p, llave: llaveCarrito(p.id, v?.id), variante_id: v?.id ?? null, variante_nombre: v?.nombre ?? "", cantidad };
-  if (!v) return conMayoreo(base);
-  const fotos = v.imagen ? [v.imagen, ...(p.imagenes ?? []).filter((u) => u !== v.imagen)] : p.imagenes;
-  return conMayoreo({
-    ...base,
-    precio: v.precio,
-    stock: v.stock,
-    antes: v.precioPropio ? null : p.antes,
-    imagenes: fotos,
-    imagen: fotos?.[0] || p.imagen,
-    foto: fotos?.[0] || p.foto,
-  });
-}
-
-// Aplica el escalón según las piezas de ESTA línea (no se suman variantes distintas).
-// `precio` queda como precio unitario efectivo; `precio_base` conserva el precio sin mayoreo.
-function conMayoreo(linea) {
-  const m = calcularMayoreo({
-    precioBase: linea.precio,
-    precios_mayoreo: linea.precios_mayoreo,
-    piezas_por_caja: linea.piezas_por_caja,
-    cantidad: linea.cantidad,
-  });
-  return { ...linea, precio: m.precioUnitario, precio_base: m.precioBase, ahorro: m.ahorro, escalon: m.escalonActivo };
 }
 
 function Tienda() {
@@ -83,16 +55,9 @@ function Tienda() {
   const categoria = ultimaCategoria.current;
   const producto = ruta.vista === "producto" ? productos.find((p) => String(p.id) === ruta.valor) : null;
 
-  // Una línea por producto simple y una por cada variante en el carrito
-  const items = productos.flatMap((p) => {
-    const candidatas = p.variantes?.length ? p.variantes.map((v) => [v, cantidadEnCarrito(carrito, p, v)]) : [[null, cantidadEnCarrito(carrito, p)]];
-    return candidatas.filter(([, c]) => c > 0).map(([v, c]) => lineaCarrito(p, v, c));
-  });
-  const piezas = items.reduce((s, p) => s + p.cantidad, 0);
-  // Redondeo a centavos para que los decimales del mayoreo no afecten el umbral de envío gratis
-  const subtotal = Math.round(items.reduce((s, p) => s + p.precio * p.cantidad, 0) * 100) / 100;
-  const envio = subtotal === 0 || subtotal >= ENVIO_GRATIS ? 0 : COSTO_ENVIO;
-  const total = subtotal + envio;
+  // Líneas, selección, guardados y totales (subtotal y envío solo cuentan lo marcado)
+  const carritoEstado = useCarritoEstado({ carrito, setCarrito, productos });
+  const { items, itemsSeleccionados, piezas, subtotal, envio, total } = carritoEstado;
 
   // Comprar y opinar requieren cuenta. `trasEntrar` es lo que sigue al iniciar sesión desde el modal
   const trasEntrar = useRef(null);
@@ -106,7 +71,7 @@ function Tienda() {
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Formulario, pedido, aviso de Mercado Pago y envío a /api/crear-pedido o /api/crear-pago
-  const checkout = useCheckout({ user, perfil, getToken, items, setCarrito, recargar, pedirCuenta });
+  const checkout = useCheckout({ user, perfil, getToken, items: itemsSeleccionados, setCarrito, recargar, pedirCuenta });
 
   useEffect(() => {
     try { localStorage.setItem(CLAVE_CARRITO, JSON.stringify(carrito)); } catch {}
@@ -143,6 +108,7 @@ function Tienda() {
     const cantidad = Math.max(1, Math.min(Math.floor(n) || 1, disp));
     checkout.setPedidoCreado(null); // empieza una compra nueva: ya no se muestra la confirmación anterior
     const llave = llaveCarrito(p.id, v?.id);
+    carritoEstado.marcar(llave); // lo que se vuelve a agregar queda seleccionado
     setCarrito((c) => {
       const actual = cantidadEnCarrito(c, p, v);
       return { ...c, [llave]: Math.min(stock, actual + cantidad) };
@@ -153,11 +119,10 @@ function Tienda() {
   const comprarAhora = (p, n, v = null) => {
     if (p.variantes?.length && !v) return agregar(p, n, v); // pide elegir opción en lugar de abrir el carrito
     if (n > 0) agregar(p, n, v);
+    carritoEstado.marcar(llaveCarrito(p.id, v?.id)); // "Comprar ahora" siempre incluye esa línea
     const abrir = () => setAbierto(true);
     if (user) abrir(); else pedirCuenta(abrir);
   };
-  const quitar = (llave) => setCarrito((c) => { const copia = { ...c }; delete copia[llave]; return copia; });
-
   const pasarAlCarrito = (lineas, { abrirCarrito } = {}) => {
     lineas.forEach((l) => agregar(l.producto, l.cantidad, l.variante));
     if (abrirCarrito) setAbierto(true);
@@ -194,7 +159,9 @@ function Tienda() {
   const limpiarFiltros = () => { setBusqueda(""); setPromo(null); if (categoria !== "Todos") irCatalogo(); };
   const irInicio = () => irA("/");
   const enConfiguracion = ruta.vista === "configuracion";
-  const irContacto = () => (enConfiguracion ? irA("/", contacto) : bajarA(contacto));
+  const enCarrito = ruta.vista === "carrito";
+  const irCarrito = () => { setAbierto(false); irA(RUTA_CARRITO); };
+  const irContacto = () => (enConfiguracion || enCarrito ? irA("/", contacto) : bajarA(contacto));
   const irConfiguracion = () => irA(RUTA_CONFIGURACION);
   const enRegalos = ruta.vista === "regalos";
   const irRegalos = () => irA(RUTA_REGALOS);
@@ -241,7 +208,7 @@ function Tienda() {
       )}
 
       {/* Se oculta (no se desmonta) para que "Atrás" regrese al mismo punto */}
-      <div hidden={ruta.vista === "producto" || enConfiguracion || enRegalos}>
+      <div hidden={ruta.vista === "producto" || enConfiguracion || enRegalos || enCarrito}>
         <CatalogoSection
           productos={productos}
           estado={estado}
@@ -282,6 +249,19 @@ function Tienda() {
         <ConfiguracionPage onVolver={volver} onInicio={irInicio} onEntrar={() => pedirCuenta()} onCerrarSesion={salir} />
       )}
 
+      {enCarrito && (
+        <CarritoPage
+          carrito={carritoEstado}
+          estado={estado}
+          sinCatalogo={productos.length === 0}
+          onPagar={() => setAbierto(true)}
+          onVerProducto={(p) => { verProducto(p); window.scrollTo(0, 0); }}
+          onIrCatalogo={irCatalogo}
+          onReintentar={recargar}
+          avisar={setToast}
+        />
+      )}
+
       {enRegalos && (
         <ListaRegalos
           productos={productos}
@@ -294,8 +274,8 @@ function Tienda() {
         />
       )}
 
-      {/* Secciones informativas: ocultas en Configuración */}
-      <div hidden={enConfiguracion}>
+      {/* Secciones informativas: ocultas en Configuración y Carrito */}
+      <div hidden={enConfiguracion || enCarrito}>
         <section className="mx-auto max-w-3xl px-4 py-12 text-center">
           <h2 className="text-2xl font-extrabold">Sobre PochaccaShop</h2>
           <p className="mt-3 leading-relaxed text-slate-600">PochaccaShop nace de la trayectoria de POCHACCA2013, nuestra tienda MercadoLíder Gold con más de 10,000 ventas. Esa experiencia atendiendo clientes en México es la base de nuestro compromiso: variedad de productos útiles, calidad y atención en cada pedido.</p>
@@ -355,7 +335,9 @@ function Tienda() {
         total={total}
         checkout={checkout}
         setCarrito={setCarrito}
-        quitar={quitar}
+        quitar={carritoEstado.eliminar}
+        seleccion={carritoEstado}
+        onVerCarrito={irCarrito}
         irCatalogo={irCatalogo}
         avisar={setToast}
       />
