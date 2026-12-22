@@ -13,7 +13,7 @@ const MAX_FOTOS = 10;
 const LOTE = 100; // ids por consulta .in() para no exceder el largo de la URL
 const BUCKET_RESENAS = "resenas-fotos";
 const TIPOS = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp", "image/gif": "gif" };
-const SELECT_PRODUCTO = "*, categorias(nombre, slug)";
+const SELECT_PRODUCTO = "*, categorias(nombre, slug), precios_mayoreo(cantidad_minima, precio_unitario)";
 
 const fallo = (status, mensaje) => Object.assign(new Error(mensaje), { status });
 const datos = ({ data, error }) => {
@@ -34,9 +34,36 @@ const slug = (t) =>
 const idValido = (id) => (typeof id === "string" && id.trim()) || typeof id === "number";
 
 function salidaProducto(f) {
-  const { categorias, ...resto } = f;
+  const { categorias, precios_mayoreo, ...resto } = f;
   const cat = Array.isArray(categorias) ? categorias[0] : categorias;
-  return { ...resto, categoria: cat?.nombre || "" };
+  return {
+    ...resto,
+    categoria: cat?.nombre || "",
+    precios_mayoreo: [...(precios_mayoreo || [])].sort((a, b) => a.cantidad_minima - b.cantidad_minima),
+  };
+}
+
+// Vacío = null; si no, entero mayor a 1
+function limpiarPiezas(v) {
+  if (String(v ?? "").trim() === "") return null;
+  const n = Number(v);
+  if (!Number.isInteger(n) || n <= 1) throw fallo(400, "Piezas por caja debe ser un entero mayor a 1, o quedar vacío.");
+  return n;
+}
+
+function limpiarEscalones(lista, precioBase) {
+  if (!Array.isArray(lista)) throw fallo(400, "Escalones de mayoreo no válidos.");
+  const vistas = new Set();
+  return lista.map((e) => {
+    const cantidad_minima = num(e?.cantidad_minima);
+    const precio_unitario = Math.round(num(e?.precio_unitario) * 100) / 100;
+    if (!Number.isInteger(cantidad_minima) || cantidad_minima <= 1) throw fallo(400, "La cantidad mínima debe ser un entero mayor a 1.");
+    if (!(precio_unitario > 0)) throw fallo(400, "El precio de mayoreo debe ser mayor a 0.");
+    if (precio_unitario >= precioBase) throw fallo(400, "El precio de mayoreo debe ser menor al precio normal.");
+    if (vistas.has(cantidad_minima)) throw fallo(400, `La cantidad mínima ${cantidad_minima} está repetida.`);
+    vistas.add(cantidad_minima);
+    return { cantidad_minima, precio_unitario };
+  });
 }
 
 // Deja solo filas completas; devuelve null si no queda ninguna
@@ -73,9 +100,9 @@ async function resolverCategoria(sb, nombre) {
 }
 
 /**
- * Correo de "Pago confirmado" al cliente. Best effort: NUNCA lanza.
- * Si falta correo, partidas o falla Resend, solo se registra en consola; el estado y el stock ya quedaron guardados.
- * Devuelve { enviado, motivo? } (informativo; el panel puede ignorarlo).
+- Correo de "Pago confirmado" al cliente. Best effort: NUNCA lanza.
+- Si falta correo, partidas o falla Resend, solo se registra en consola; el estado y el stock ya quedaron guardados.
+- Devuelve { enviado, motivo? } (informativo; el panel puede ignorarlo).
  */
 async function enviarCorreoPagoConfirmado(sb, pedido) {
   try {
@@ -224,6 +251,10 @@ const acciones = {
       .filter(Boolean)
       .slice(0, MAX_FOTOS);
 
+    // Se validan antes de escribir nada. undefined = no se tocan
+    const piezas = p.piezas_por_caja === undefined ? undefined : limpiarPiezas(p.piezas_por_caja);
+    const escalones = p.precios_mayoreo === undefined ? undefined : limpiarEscalones(p.precios_mayoreo, precio);
+
     const fila = {
       nombre,
       precio,
@@ -237,11 +268,37 @@ const acciones = {
 
     // Si el panel no la envía, se conserva lo que ya está guardado
     if (p.caracteristicas !== undefined) fila.caracteristicas = limpiarCaracteristicas(p.caracteristicas);
+    if (piezas !== undefined) fila.piezas_por_caja = piezas;
 
     const q = idValido(p.id) ? sb.from("productos").update(fila).eq("id", p.id) : sb.from("productos").insert(fila);
-    const guardado = datos(await q.select(SELECT_PRODUCTO).maybeSingle());
-    if (!guardado) throw fallo(404, "Producto no encontrado.");
-    return { producto: salidaProducto(guardado) };
+    const base = datos(await q.select("id").maybeSingle());
+    if (!base) throw fallo(404, "Producto no encontrado.");
+
+    let aviso;
+    if (escalones !== undefined) {
+      try {
+        // Primero crea/actualiza y después borra los quitados
+        if (escalones.length) {
+          datos(await sb.from("precios_mayoreo").upsert(
+            escalones.map((e) => ({ ...e, producto_id: base.id })),
+            { onConflict: "producto_id,cantidad_minima" }
+          ));
+        }
+        let borrar = sb.from("precios_mayoreo").delete().eq("producto_id", base.id);
+        if (escalones.length) {
+          const lista = escalones.map((e) => e.cantidad_minima).join(",");
+          borrar = borrar.not("cantidad_minima", "in", `(${lista})`);
+        }
+        datos(await borrar);
+      } catch (e) {
+        // El producto ya se guardó: avisar en vez de fallar evita duplicarlo al reintentar
+        console.error("[admin] error guardando mayoreo", e.message);
+        aviso = "El producto se guardó, pero el mayoreo no. Ábrelo con Editar y revísalo.";
+      }
+    }
+
+    const guardado = datos(await sb.from("productos").select(SELECT_PRODUCTO).eq("id", base.id).single());
+    return { producto: salidaProducto(guardado), aviso };
   },
 
   async listar_variantes(sb, b) {

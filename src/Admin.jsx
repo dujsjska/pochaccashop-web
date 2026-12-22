@@ -613,6 +613,10 @@ function ProductoModal({ producto, categorias, api, cerrar, alGuardar }) {
   const inputFotos = useRef(null);
   const [secciones, setSecciones] = useState(() => leerSecciones(producto?.caracteristicas));
   const [tocadas, setTocadas] = useState(false);
+  const [piezasCaja, setPiezasCaja] = useState(producto?.piezas_por_caja ?? "");
+  const [escalones, setEscalones] = useState(() => (producto?.precios_mayoreo || []).map((e, i) => ({ ...e, k: `e${i}` })));
+  const [mayoreoTocado, setMayoreoTocado] = useState(false);
+  const cambiarEscalones = (fn) => { setEscalones(fn); setMayoreoTocado(true); setError(""); };
 
   const set = (k, v) => { setForm((f) => ({ ...f, [k]: v })); setError(""); };
 
@@ -658,6 +662,15 @@ function ProductoModal({ producto, categorias, api, cerrar, alGuardar }) {
     if (secciones.some((s) => s.items.some((i) => !i.nombre.trim() !== !i.valor.trim()))) {
       return setError("Hay una característica incompleta: llena Nombre y Valor, o quita la fila.");
     }
+    if (piezasCaja !== "" && !(Number.isInteger(Number(piezasCaja)) && Number(piezasCaja) > 1)) {
+      return setError("Piezas por caja debe ser un entero mayor a 1, o quedar vacío.");
+    }
+    const cantidades = escalones.map((e) => Number(e.cantidad_minima));
+    if (cantidades.some((c) => !Number.isInteger(c) || c <= 1)) return setError("Cada escalón necesita una cantidad entera mayor a 1.");
+    if (new Set(cantidades).size !== cantidades.length) return setError("Hay cantidades mínimas repetidas.");
+    if (escalones.some((e) => !(Number(e.precio_unitario) > 0 && Number(e.precio_unitario) < Number(form.precio)))) {
+      return setError("Cada precio de mayoreo debe ser mayor a 0 y menor al precio normal.");
+    }
     setGuardando(true);
     setError("");
     try {
@@ -674,8 +687,11 @@ function ProductoModal({ producto, categorias, api, cerrar, alGuardar }) {
           activo: form.activo,
           // Solo se envía si se editó; el servidor limpia filas vacías
           caracteristicas: tocadas ? secciones : undefined,
+          piezas_por_caja: piezasCaja,
+          precios_mayoreo: mayoreoTocado ? escalones.map(({ cantidad_minima, precio_unitario }) => ({ cantidad_minima, precio_unitario })) : undefined,
         },
       });
+      if (d.aviso) window.alert(d.aviso);
       alGuardar(d.producto, nuevo);
     } catch (e) {
       setError(e.message);
@@ -715,6 +731,25 @@ function ProductoModal({ producto, categorias, api, cerrar, alGuardar }) {
           <label className="block text-sm font-semibold">Descripción
             <textarea className={`${campo} mt-1 font-normal`} rows={4} value={form.descripcion} onChange={(e) => set("descripcion", e.target.value)} />
           </label>
+
+          <label className="block text-sm font-semibold">Piezas por caja (opcional)
+            <input className={`${campo} mt-1 font-normal`} type="number" min="2" step="1" inputMode="numeric" value={piezasCaja} onChange={(e) => { setPiezasCaja(e.target.value); setError(""); }} />
+          </label>
+
+          <div className="space-y-2">
+            <p className="text-sm font-semibold">Precios de mayoreo</p>
+            {escalones.map((e) => (
+              <div key={e.k} className="flex items-end gap-2">
+                {[["cantidad_minima", "Cantidad mínima", "1"], ["precio_unitario", "Precio unitario (MXN)", "0.01"]].map(([c, titulo, paso]) => (
+                  <label key={c} className="min-w-0 flex-1 text-xs font-semibold">{titulo}
+                    <input className={campo} type="number" min="0" step={paso} value={e[c]} onChange={(ev) => cambiarEscalones((l) => l.map((x) => (x.k === e.k ? { ...x, [c]: ev.target.value } : x)))} />
+                  </label>
+                ))}
+                <button type="button" className="pb-2 text-sm text-red-600 underline" onClick={() => cambiarEscalones((l) => l.filter((x) => x.k !== e.k))}>Quitar</button>
+              </div>
+            ))}
+            <button type="button" className={btnLinea} onClick={() => cambiarEscalones((l) => [...l, { k: `n${Date.now()}`, cantidad_minima: "", precio_unitario: "" }])}>+ Agregar escalón</button>
+          </div>
 
           <EditorCaracteristicas secciones={secciones} cambiar={(s) => { setSecciones(s); setTocadas(true); setError(""); }} />
 
