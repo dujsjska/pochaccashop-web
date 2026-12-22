@@ -22,7 +22,26 @@ const metodoTexto = (m) => {
   if (v === "tarjeta" || v === "mp" || v === "mercadopago") return "Tarjeta / OXXO (Mercado Pago)";
   return m || "—";
 };
-
+// Dirección del pedido: jsonb nuevo; en pedidos viejos, el texto antiguo si existe
+function leerEnvio(p) {
+  const d = p.direccion_envio;
+  if (!d || typeof d !== "object") {
+    const texto = String(d || p.direccion || "").trim();
+    return { nombre: "", telefono: "", lineas: [texto || "Sin dirección registrada"], falta: !texto };
+  }
+  const t = (k) => String(d[k] ?? "").trim();
+  return {
+    nombre: t("nombre"),
+    telefono: t("telefono"),
+    lineas: [
+      [t("calle"), t("exterior") && `Ext. ${t("exterior")}`, t("interior") && `Int. ${t("interior")}`].filter(Boolean).join(", "),
+      t("colonia") && `Col. ${t("colonia")}`,
+      [t("municipio"), t("estado"), t("cp") && `C.P. ${t("cp")}`].filter(Boolean).join(", "),
+      t("referencias") && `Referencias: ${t("referencias")}`,
+    ].filter(Boolean),
+    falta: false,
+  };
+}
 const btn = "rounded-xl bg-amber-400 px-4 py-2 font-bold text-slate-900 transition hover:bg-amber-300 focus:outline-none focus:ring-4 focus:ring-blue-300 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-500";
 const btnLinea = "rounded-xl border border-slate-300 bg-white px-4 py-2 font-semibold transition hover:border-blue-800 focus:outline-none focus:ring-4 focus:ring-blue-300 disabled:cursor-not-allowed disabled:opacity-50";
 const campo = "w-full rounded-xl border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600";
@@ -117,6 +136,7 @@ function NotaImpresion({ p }) {
   const items = p.items || [];
   const suma = items.reduce((s, i) => s + i.precio_unitario * i.cantidad, 0);
   const envio = Number(p.total) - suma;
+  const envioDir = leerEnvio(p);
   return (
     <div className="hidden bg-white p-2 text-black print:block" style={{ fontFamily: "Arial, Helvetica, sans-serif", fontSize: "12pt" }}>
       <style>{`@page { size: auto; margin: 12mm; }`}</style>
@@ -133,12 +153,21 @@ function NotaImpresion({ p }) {
 
       <div className="mt-3 rounded border-2 border-black p-3">
         <p className="text-xs font-bold uppercase">Destinatario</p>
-        <p className="text-xl font-extrabold">{p.cliente_nombre}</p>
-        <p className="text-lg font-bold">Tel: {p.cliente_telefono}</p>
+        <p className="text-xl font-extrabold">{envioDir.nombre || p.cliente_nombre}</p>
+        <p className="text-lg font-bold">Tel: {envioDir.telefono || p.cliente_telefono}</p>
         <p className="mt-2 text-xs font-bold uppercase">Dirección de envío</p>
-        <div className="mt-1 h-5 border-b border-black" />
-        <div className="mt-3 h-5 border-b border-black" />
-        <div className="mt-3 h-5 border-b border-black" />
+        {envioDir.lineas.map((l, k) => (
+          <p key={k} className="whitespace-pre-line break-words text-base">{l}</p>
+        ))}
+        {envioDir.falta && (
+          <>
+            <div className="mt-3 h-5 border-b border-black" />
+            <div className="mt-3 h-5 border-b border-black" />
+          </>
+        )}
+        {envioDir.nombre && envioDir.nombre !== p.cliente_nombre && (
+          <p className="mt-2 text-xs">Compró: {p.cliente_nombre} · {p.cliente_telefono}</p>
+        )}
       </div>
 
       <table className="mt-4 w-full border-collapse text-sm">
@@ -274,6 +303,20 @@ function PedidosTab({ api, avisar, imprimir }) {
               <a href={`tel:${p.cliente_telefono}`} className="text-blue-700 underline">{p.cliente_telefono}</a>
               <p className="text-slate-600">{metodoTexto(p.metodo_pago)}{p.referencia_pago ? ` · Ref. ${p.referencia_pago}` : ""}</p>
             </div>
+
+            {(() => {
+              const d = leerEnvio(p);
+              return (
+                <div className="rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm">
+                  <p className="text-xs font-bold uppercase text-[#0B1D3A]">Dirección de envío</p>
+                  {d.nombre && <p className="font-semibold">Recibe: {d.nombre}</p>}
+                  {d.telefono && <a href={`tel:${d.telefono}`} className="text-blue-700 underline">{d.telefono}</a>}
+                  {d.lineas.map((l, k) => (
+                    <p key={k} className={`whitespace-pre-line break-words ${d.falta ? "text-slate-500" : "text-slate-700"}`}>{l}</p>
+                  ))}
+                </div>
+              );
+            })()}
 
             <ul className="divide-y divide-slate-100 rounded-xl bg-slate-50 px-3 text-sm">
               {(p.items || []).map((i, k) => (
