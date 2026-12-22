@@ -8,7 +8,6 @@ import { supabase } from "../lib/supabase";
 
 const AZUL = "#0B1D3A";
 const btn = "rounded-xl bg-amber-400 text-slate-900 font-bold px-5 py-3 transition hover:bg-amber-300 focus:outline-none focus:ring-4 focus:ring-blue-300 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed";
-const campo = "w-full rounded-xl border border-slate-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-600";
 const CORREO_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const mxn = (n) => new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" }).format(Number(n) || 0);
@@ -248,58 +247,7 @@ export function MisPedidos() {
   );
 }
 
-// ---------- Mis datos (perfil y datos de envío) ----------
-export function MisDatos() {
-  const { user, perfil, actualizarPerfil } = useAuth();
-  const [f, setF] = useState({ nombre: "", telefono: "", direccion: "" });
-  const [error, setError] = useState("");
-  const [ok, setOk] = useState("");
-  const [guardando, setGuardando] = useState(false);
-
-  useEffect(() => {
-    if (perfil) setF({ nombre: perfil.nombre ?? "", telefono: perfil.telefono ?? "", direccion: perfil.direccion ?? "" });
-  }, [perfil?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const cambiar = (k) => (e) => { setF({ ...f, [k]: k === "telefono" ? e.target.value.replace(/\D/g, "").slice(0, 10) : e.target.value }); setError(""); setOk(""); };
-
-  const guardar = async (e) => {
-    e.preventDefault();
-    if (guardando) return;
-    const nombre = f.nombre.replace(/\s+/g, " ").trim();
-    if (nombre && nombre.length < 3) return setError("Escribe tu nombre completo.");
-    if (f.telefono && f.telefono.length !== 10) return setError("El teléfono debe tener 10 dígitos.");
-    setGuardando(true);
-    const r = await actualizarPerfil({ nombre, telefono: f.telefono, direccion: f.direccion.trim() });
-    if (!r.error) await supabase.auth.updateUser({ data: { nombre } });
-    setGuardando(false);
-    if (r.error) setError(r.error); else setOk("Datos guardados. Se usarán para autocompletar tu próxima compra.");
-  };
-
-  if (!perfil) return <p className="flex items-center gap-2 py-6 text-sm text-slate-500"><Loader2 size={18} className="animate-spin" />Cargando…</p>;
-
-  return (
-    <form onSubmit={guardar} className="space-y-3" noValidate>
-      <label className="block text-sm font-semibold">Correo
-        <input className={`${campo} mt-1 bg-slate-50 text-slate-500`} value={user?.email ?? ""} readOnly aria-label="Correo (no editable)" />
-      </label>
-      <label className="block text-sm font-semibold">Nombre completo
-        <input className={`${campo} mt-1 font-normal`} autoComplete="name" value={f.nombre} onChange={cambiar("nombre")} />
-      </label>
-      <label className="block text-sm font-semibold">Teléfono (10 dígitos)
-        <input className={`${campo} mt-1 font-normal`} inputMode="numeric" autoComplete="tel-national" value={f.telefono} onChange={cambiar("telefono")} />
-      </label>
-      <label className="block text-sm font-semibold">Dirección de envío
-        <textarea className={`${campo} mt-1 font-normal`} rows={3} maxLength={300} autoComplete="street-address"
-          placeholder="Calle, número, colonia, ciudad, estado y C.P." value={f.direccion} onChange={cambiar("direccion")} />
-      </label>
-      <Aviso tipo="ok">{ok}</Aviso>
-      <Aviso>{error}</Aviso>
-      <button type="submit" disabled={guardando} className={`${btn} flex w-full items-center justify-center gap-2`}>
-        {guardando && <Loader2 size={18} className="animate-spin" />}Guardar cambios
-      </button>
-    </form>
-  );
-}
+export { default as MisDatos } from "./MisDatos";
 
 // ---------- Panel izquierdo decorativo (solo escritorio) ----------
 // Ícono minimalista de Pochacco en contorno blanco (junto al logo)
