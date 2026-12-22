@@ -182,33 +182,10 @@ const acciones = {
     );
     if (!pedido) throw fallo(409, "El pedido cambió mientras lo editabas. Recarga la lista.");
 
-    const ajustes = [];
-    if (actual.estado === "pendiente" && b.estado === "pagado") {
-      const items = datos(await sb.from("pedido_items").select("*").eq("pedido_id", b.id)) || [];
-      const porProducto = new Map(); // productos sin variante → se descuenta productos.stock
-      const porVariante = new Map(); // líneas con variante → se descuenta producto_variantes.stock
-      for (const i of items) {
-        const cant = Number(i.cantidad) || 0;
-        if (i.variante_id) porVariante.set(i.variante_id, (porVariante.get(i.variante_id) || 0) + cant);
-        else if (i.variante_nombre) continue; // la variante se borró después de la compra: no hay stock que descontar
-        else if (i.producto_id) porProducto.set(i.producto_id, (porProducto.get(i.producto_id) || 0) + cant);
-      }
-      for (const [productoId, cantidad] of porProducto) {
-        const prod = datos(await sb.from("productos").select("id, stock").eq("id", productoId).maybeSingle());
-        if (!prod) continue;
-        const antes = Math.max(0, Math.floor(num(prod.stock)));
-        const despues = Math.max(0, antes - cantidad);
-        datos(await sb.from("productos").update({ stock: despues }).eq("id", productoId));
-        ajustes.push({ producto_id: productoId, antes, despues });
-      }
-      for (const [varianteId, cantidad] of porVariante) {
-        const v = datos(await sb.from("producto_variantes").select("id, producto_id, stock").eq("id", varianteId).maybeSingle());
-        if (!v) continue;
-        const antes = Math.max(0, Math.floor(num(v.stock)));
-        const despues = Math.max(0, antes - cantidad);
-        datos(await sb.from("producto_variantes").update({ stock: despues }).eq("id", varianteId));
-        ajustes.push({ producto_id: v.producto_id, variante_id: varianteId, antes, despues });
-      }
+    // Idempotente en la base: no descuenta dos veces aunque el estado vaya y regrese
+    let ajustes = [];
+    if (["pagado", "enviado", "entregado"].includes(b.estado)) {
+      ajustes = datos(await sb.rpc("descontar_stock_pedido", { p_pedido: String(b.id) })) || [];
     }
 
     // Correo de pago confirmado: solo si este request fue el que realmente cambió el estado a "pagado"
@@ -224,7 +201,15 @@ const acciones = {
   async listar_productos(sb) {
     const filas = datos(await sb.from("productos").select(SELECT_PRODUCTO).order("created_at", { ascending: false })) || [];
     const categorias = datos(await sb.from("categorias").select("nombre").order("nombre", { ascending: true })) || [];
-    return { productos: filas.map(salidaProducto), categorias: categorias.map((c) => c.nombre) };
+    const v = await sb.from("producto_variantes").select("producto_id, stock").eq("activo", true);
+    if (v.error && !["42P01", "PGRST205"].includes(v.error.code)) datos(v);
+    const resumen = {};
+    for (const x of v.data || []) {
+      const r = (resumen[x.producto_id] ||= { variantes_activas: 0, stock_variantes: 0 });
+      r.variantes_activas++;
+      r.stock_variantes += Number(x.stock) || 0;
+    }
+    return { productos: filas.map((f) => ({ ...salidaProducto(f), ...resumen[f.id] })), categorias: categorias.map((c) => c.nombre) };
   },
 
   async guardar_producto(sb, b) {
@@ -257,6 +242,34 @@ const acciones = {
     const guardado = datos(await q.select(SELECT_PRODUCTO).maybeSingle());
     if (!guardado) throw fallo(404, "Producto no encontrado.");
     return { producto: salidaProducto(guardado) };
+  },
+
+  async listar_variantes(sb, b) {
+    if (!idValido(b.producto_id)) throw fallo(400, "Falta el id del producto.");
+    return { variantes: datos(await sb.from("producto_variantes").select("*").eq("producto_id", b.producto_id).order("created_at")) || [] };
+  },
+
+  // Crea, edita, activa o desactiva una variante. Precio vacío = usa el del producto.
+  async guardar_variante(sb, b) {
+    const v = b.variante || {};
+    if (!idValido(b.producto_id)) throw fallo(400, "Falta el id del producto.");
+    const nombre = String(v.nombre || "").replace(/\s+/g, " ").trim();
+    if (!nombre) throw fallo(400, "Escribe el nombre de la variante.");
+    const vacio = String(v.precio ?? "").trim() === "";
+    if (!vacio && !(num(v.precio) > 0)) throw fallo(400, "El precio debe ser mayor a 0 o quedar vacío.");
+    const fila = {
+      producto_id: b.producto_id,
+      nombre,
+      precio: vacio ? null : num(v.precio),
+      stock: Math.max(0, Math.floor(num(v.stock))),
+      imagen_url: String(v.imagen_url || "").trim() || null,
+      activo: v.activo !== false,
+    };
+    const t = sb.from("producto_variantes");
+    const q = v.id ? t.update(fila).eq("id", v.id).eq("producto_id", b.producto_id) : t.insert(fila);
+    const guardada = datos(await q.select("*").maybeSingle());
+    if (!guardada) throw fallo(404, "La variante ya no existe.");
+    return { variante: guardada };
   },
 
   async actualizar_stock(sb, b) {

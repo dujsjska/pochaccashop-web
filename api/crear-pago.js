@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { randomInt, randomUUID } from "node:crypto";
 import { usuarioDeLaPeticion } from "./_usuario.js";
+import { cargarVariantes, resolverLinea } from "./_variantes.js";
 
 const ENVIO_GRATIS = 1500;
 const COSTO_ENVIO = 99;
@@ -129,18 +130,7 @@ export default async function handler(req, res) {
       .in("id", ids);
     if (errProductos) throw errProductos;
 
-    const varIds = [...new Set(items.map((i) => i.variante_id).filter(Boolean))];
-    const porVariante = new Map();
-    if (varIds.length > 0) {
-      const { data: variantes, error: errVariantes } = await supabase
-        .from("producto_variantes")
-        .select("id, producto_id, nombre, precio, stock, activo")
-        .in("id", varIds);
-      if (errVariantes) throw errVariantes;
-      for (const v of variantes ?? []) {
-        porVariante.set(String(v.id).toLowerCase(), v);
-      }
-    }
+    const variantesPorProducto = await cargarVariantes(supabase, ids);
 
     const porId = new Map((productos ?? []).map((p) => [String(p.id).toLowerCase(), p]));
     const problemas = [];
@@ -155,48 +145,25 @@ export default async function handler(req, res) {
         continue;
       }
 
-      let varianteIdFinal = null;
-      let varianteNombreFinal = null;
-      let precioEfectivo = precioBase;
-      let stockEfectivo = Math.max(0, Math.floor(Number(p.stock) || 0));
-
-      if (it.variante_id) {
-        const v = porVariante.get(it.variante_id);
-        if (!v || !v.activo || String(v.producto_id).toLowerCase() !== it.producto_id) {
-          problemas.push(`${p.nombre}: variante no disponible`);
-          continue;
-        }
-        varianteIdFinal = v.id;
-        varianteNombreFinal = String(v.nombre || "").trim() || null;
-        stockEfectivo = Math.max(0, Math.floor(Number(v.stock) || 0));
-        if (v.precio !== null && v.precio !== undefined) {
-          const pv = Number(v.precio);
-          if (!Number.isFinite(pv) || pv <= 0) {
-            problemas.push(`${p.nombre}: precio de variante inválido`);
-            continue;
-          }
-          precioEfectivo = pv;
-        }
+      // Mismas reglas que crear-pedido.js (incluye exigir opción si hay variantes activas)
+      const r = resolverLinea(p, variantesPorProducto.get(it.producto_id) ?? [], it);
+      if (r.problema) {
+        problemas.push(r.problema);
+        continue;
       }
-
-      if (stockEfectivo < it.cantidad) {
-        const etiqueta = varianteNombreFinal ? `${p.nombre} — ${varianteNombreFinal}` : p.nombre;
-        problemas.push(stockEfectivo === 0 ? `${etiqueta}: agotado` : `${etiqueta}: solo quedan ${stockEfectivo}`);
+      if (r.stock < it.cantidad) {
+        problemas.push(r.stock === 0 ? `${r.titulo}: agotado` : `${r.titulo}: solo quedan ${r.stock}`);
         continue;
       }
 
-      const precioC = aCentavos(precioEfectivo);
+      const precioC = aCentavos(r.precio);
       subtotalC += precioC * it.cantidad;
-      const nombreBase = String(p.nombre ?? "Producto").trim() || "Producto";
-      const tituloMP = varianteNombreFinal ? `${nombreBase} — ${varianteNombreFinal}` : nombreBase;
-
       lineas.push({
         producto_id: it.producto_id,
-        variante_id: varianteIdFinal,
-        variante_nombre: varianteNombreFinal,
         cantidad: it.cantidad,
         precio_unitario: precioC / 100,
-        _nombre: tituloMP,
+        ...(r.variante ? { variante_id: r.variante.id, variante_nombre: r.variante.nombre } : {}),
+        _nombre: String(r.titulo || "Producto"),
         _precioC: precioC,
       });
     }
@@ -231,14 +198,7 @@ export default async function handler(req, res) {
 
     const { error: errItems } = await supabase
       .from("pedido_items")
-      .insert(lineas.map(({ producto_id, variante_id, variante_nombre, cantidad, precio_unitario }) => ({
-        pedido_id: pedido.id,
-        producto_id,
-        variante_id,
-        variante_nombre,
-        cantidad,
-        precio_unitario,
-      })));
+      .insert(lineas.map(({ _nombre, _precioC, ...l }) => ({ pedido_id: pedido.id, ...l })));
     if (errItems) {
       await revertirPedido(supabase, pedido.id);
       throw errItems;

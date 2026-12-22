@@ -489,6 +489,67 @@ function StockEditor({ p, onGuardar }) {
   );
 }
 
+function EditorVariantes({ productoId, api }) {
+  const [lista, setLista] = useState([]);
+  const [error, setError] = useState("");
+  const [ocupada, setOcupada] = useState(null);
+
+  useEffect(() => {
+    if (!productoId) return;
+    api("listar_variantes", { producto_id: productoId })
+      .then((d) => setLista(d.variantes.map((v) => ({ ...v, k: v.id }))))
+      .catch((e) => setError(e.message));
+  }, [productoId, api]);
+
+  const cambiar = (k, datos) => setLista((l) => l.map((v) => (v.k === k ? { ...v, ...datos } : v)));
+  const ejecutar = async (k, tarea) => {
+    setOcupada(k);
+    setError("");
+    try { await tarea(); } catch (e) { setError(e.message); } finally { setOcupada(null); }
+  };
+  const guardar = (v, extra = {}) => ejecutar(v.k, async () => {
+    const d = await api("guardar_variante", { producto_id: productoId, variante: { ...v, ...extra } });
+    cambiar(v.k, { ...d.variante, sucia: false });
+  });
+  const subir = (v, file) => file && ejecutar(v.k, async () => {
+    const d = await api("subir_imagen", { nombre: file.name, data: await comprimir(file) });
+    cambiar(v.k, { imagen_url: d.publicUrl, sucia: true });
+  });
+
+  if (!productoId) return <p className="text-sm text-slate-500">Para agregar variantes, guarda el producto y vuelve a abrirlo con Editar.</p>;
+
+  return (
+    <div className="space-y-2">
+      <p className="text-sm font-semibold">Variantes</p>
+      <p className="text-xs text-slate-500">Cada variante se guarda con su propio botón. Si hay variantes activas, la tienda usa su stock y no el del producto. Precio vacío = precio del producto.</p>
+      {lista.map((v) => (
+        <div key={v.k} className={`space-y-2 rounded-xl border p-3 ${v.activo ? "border-slate-200" : "border-dashed border-slate-300 bg-slate-50"}`}>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            {[["nombre", "Nombre", "text", "col-span-2"], ["precio", "Precio", "number", ""], ["stock", "Stock", "number", ""]].map(([campoV, titulo, tipo, ancho]) => (
+              <label key={campoV} className={`text-xs font-semibold ${ancho}`}>{titulo}
+                <input className={campo} type={tipo} min="0" value={v[campoV] ?? ""} onChange={(e) => cambiar(v.k, { [campoV]: e.target.value, sucia: true })} />
+              </label>
+            ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            {v.imagen_url && <img src={/^https?:/i.test(v.imagen_url) ? v.imagen_url : undefined} alt="" className="h-10 w-10 rounded object-contain" />}
+            <label className="cursor-pointer text-sm font-semibold text-blue-800 underline">
+              {v.imagen_url ? "Cambiar foto" : "Subir foto"}
+              <input type="file" accept="image/*" className="sr-only" onChange={(e) => { subir(v, e.target.files?.[0]); e.target.value = ""; }} />
+            </label>
+            {v.imagen_url && <button type="button" className="text-sm text-red-600 underline" onClick={() => cambiar(v.k, { imagen_url: "", sucia: true })}>Quitar foto</button>}
+            <span className="ml-auto" />
+            {v.id && <button type="button" className={btnLinea} disabled={ocupada !== null} onClick={() => guardar(v, { activo: !v.activo })}>{v.activo ? "Desactivar" : "Activar"}</button>}
+            <button type="button" className={btn} disabled={ocupada !== null || (v.id && !v.sucia)} onClick={() => guardar(v)}>{ocupada === v.k ? "Guardando..." : "Guardar variante"}</button>
+          </div>
+        </div>
+      ))}
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      <button type="button" className={btnLinea} onClick={() => setLista((l) => [...l, { k: `n${Date.now()}`, nombre: "", precio: "", stock: 0, imagen_url: "", activo: true }])}>+ Agregar variante</button>
+    </div>
+  );
+}
+
 function ProductoModal({ producto, categorias, api, cerrar, alGuardar }) {
   const nuevo = !producto?.id;
   const [form, setForm] = useState(() => ({
@@ -614,6 +675,8 @@ function ProductoModal({ producto, categorias, api, cerrar, alGuardar }) {
 
           <EditorCaracteristicas secciones={secciones} cambiar={(s) => { setSecciones(s); setTocadas(true); setError(""); }} />
 
+          <EditorVariantes productoId={producto?.id} api={api} />
+
           <label className="flex items-center gap-2 text-sm font-semibold">
             <input type="checkbox" className="h-4 w-4 accent-blue-800" checked={form.activo} onChange={(e) => set("activo", e.target.checked)} />
             Visible en la tienda
@@ -698,11 +761,13 @@ function ProductosTab({ api, avisar }) {
   }, [api]);
   useEffect(() => { cargar(); }, [cargar]);
 
+  const existencias = (p) => Number(p.variantes_activas ? p.stock_variantes : p.stock) || 0;
+
   const visibles = useMemo(() => {
     const t = normal(q.trim());
-    return productos.filter((p) => (!soloBajo || Number(p.stock) <= STOCK_BAJO) && (!t || normal(`${p.nombre} ${p.categoria} ${p.sku || ""}`).includes(t)));
+    return productos.filter((p) => (!soloBajo || existencias(p) <= STOCK_BAJO) && (!t || normal(`${p.nombre} ${p.categoria} ${p.sku || ""}`).includes(t)));
   }, [productos, q, soloBajo]);
-  const bajos = productos.filter((p) => Number(p.stock) <= STOCK_BAJO).length;
+  const bajos = productos.filter((p) => existencias(p) <= STOCK_BAJO).length;
 
   const guardarStock = async (p, stock) => {
     try {
@@ -769,8 +834,10 @@ function ProductosTab({ api, avisar }) {
               </p>
             </div>
             <div className="flex flex-col items-start gap-1">
-              <InsigniaStock stock={Number(p.stock)} />
-              <StockEditor p={{ ...p, stock: Number(p.stock) || 0 }} onGuardar={guardarStock} />
+              <InsigniaStock stock={existencias(p)} />
+              {p.variantes_activas
+                ? <p className="text-sm">{p.stock_variantes} pzas en {p.variantes_activas} variante(s)</p>
+                : <StockEditor p={{ ...p, stock: Number(p.stock) || 0 }} onGuardar={guardarStock} />}
             </div>
             <div className="flex gap-2">
               <button className={btnLinea} onClick={() => setEditando(p)}>Editar</button>
@@ -781,7 +848,7 @@ function ProductosTab({ api, avisar }) {
       </div>
 
       {editando && (
-        <ProductoModal key={editando.id || "nuevo"} producto={editando} categorias={categorias} api={api} cerrar={() => setEditando(null)} alGuardar={alGuardar} />
+        <ProductoModal key={editando.id || "nuevo"} producto={editando} categorias={categorias} api={api} cerrar={() => { setEditando(null); cargar(); }} alGuardar={(prod, esNuevo) => { alGuardar(prod, esNuevo); cargar(); }} />
       )}
     </div>
   );

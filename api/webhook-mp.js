@@ -77,51 +77,15 @@ async function leerPago(id) {
   };
 }
 
-// Descuenta el stock de cada partida del pedido. Usa un UPDATE condicionado al stock leído
-// (control optimista) para no pisar ventas simultáneas; nunca deja el stock en negativo.
+// Descuenta stock (producto o variante) en una sola transacción y una sola vez por pedido
 async function descontarStock(supabase, pedidoId, folio) {
-  const { data: partidas, error } = await supabase
-    .from("pedido_items")
-    .select("producto_id, cantidad")
-    .eq("pedido_id", pedidoId);
-  if (error) throw error;
-
-  const porProducto = new Map();
-  for (const it of partidas ?? []) {
-    porProducto.set(it.producto_id, (porProducto.get(it.producto_id) ?? 0) + (Number(it.cantidad) || 0));
+  const { data, error } = await supabase.rpc("descontar_stock_pedido", { p_pedido: String(pedidoId) });
+  if (error) {
+    console.error(`webhook-mp: REVISAR ${folio}: no se pudo descontar stock`, error);
+    return;
   }
-
-  for (const [productoId, cantidad] of porProducto) {
-    try {
-      let hecho = false;
-      for (let intento = 0; intento < 6 && !hecho; intento++) {
-        const { data: prod, error: errLectura } = await supabase
-          .from("productos")
-          .select("stock")
-          .eq("id", productoId)
-          .single();
-        if (errLectura) throw errLectura;
-
-        const actual = Math.max(0, Math.floor(Number(prod.stock) || 0));
-        const nuevo = Math.max(0, actual - cantidad);
-        if (actual < cantidad) {
-          console.error(`webhook-mp: REVISAR ${folio}: producto ${productoId} sin stock suficiente (había ${actual}, se vendieron ${cantidad})`);
-        }
-        if (nuevo === actual) { hecho = true; break; } // nada que descontar (stock ya en 0)
-
-        const { data: actualizado, error: errUpdate } = await supabase
-          .from("productos")
-          .update({ stock: nuevo })
-          .eq("id", productoId)
-          .eq("stock", prod.stock) // si alguien lo cambió mientras tanto, no actualiza y se reintenta
-          .select("id");
-        if (errUpdate) throw errUpdate;
-        hecho = Boolean(actualizado?.length);
-      }
-      if (!hecho) console.error(`webhook-mp: REVISAR ${folio}: no se pudo descontar stock de ${productoId} (${cantidad} pzas)`);
-    } catch (e) {
-      console.error(`webhook-mp: REVISAR ${folio}: error al descontar stock de ${productoId}`, e);
-    }
+  for (const a of data ?? []) {
+    if (a.antes < a.cantidad) console.error(`webhook-mp: REVISAR ${folio}: stock insuficiente`, a);
   }
 }
 
@@ -138,7 +102,7 @@ async function enviarCorreoPago(supabase, pedido, info) {
     // Partidas con el precio unitario guardado al crear el pedido
     const { data: partidas, error: errPartidas } = await supabase
       .from("pedido_items")
-      .select("producto_id, cantidad, precio_unitario")
+      .select("*")
       .eq("pedido_id", pedido.id);
     if (errPartidas) throw errPartidas;
 
@@ -152,7 +116,7 @@ async function enviarCorreoPago(supabase, pedido, info) {
     }
 
     const items = (partidas ?? []).map((p) => ({
-      nombre: nombres.get(p.producto_id) ?? "Producto",
+      nombre: (nombres.get(p.producto_id) ?? "Producto") + (p.variante_nombre ? ` — ${p.variante_nombre}` : ""),
       cantidad: Number(p.cantidad) || 0,
       precio_unitario: Number(p.precio_unitario) || 0,
     }));
