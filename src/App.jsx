@@ -257,6 +257,7 @@ function Tienda() {
           onPagar={() => setAbierto(true)}
           onVerProducto={(p) => { verProducto(p); window.scrollTo(0, 0); }}
           onIrCatalogo={irCatalogo}
+          onIrRegalos={irRegalos}
           onReintentar={recargar}
           avisar={setToast}
         />
@@ -339,6 +340,7 @@ function Tienda() {
         seleccion={carritoEstado}
         onVerCarrito={irCarrito}
         irCatalogo={irCatalogo}
+        irRegalos={irRegalos}
         avisar={setToast}
       />
 

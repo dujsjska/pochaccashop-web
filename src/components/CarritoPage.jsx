@@ -1,9 +1,10 @@
-import { Bookmark, Loader2, Share2, ShoppingBag, Trash2, Truck } from "lucide-react";
+import { Bookmark, Loader2, Share2, ShoppingBag, Trash2 } from "lucide-react";
 import { Foto } from "./CategoriasGrid";
 import { Cantidad } from "./VistaRapidaModal";
+import { BarraEnvio, CarritoVacio, TotalesPedido } from "./CarritoDrawer";
 import { alClicEnlace, rutaProducto, RUTA_CARRITO } from "../hooks/useRuta";
 import { calcularMayoreo } from "../utils/mayoreo";
-import { ENVIO_GRATIS, mxn, btn } from "../config/tienda";
+import { mxn, btn } from "../config/tienda";
 
 const accion = "inline-flex items-center gap-1 rounded-full px-2.5 py-1.5 text-xs font-bold text-blue-800 transition hover:bg-blue-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60";
 const tarjeta = "rounded-2xl border border-slate-200 bg-white";
@@ -81,9 +82,9 @@ function Precio({ linea }) {
  *  estado      → estado del catálogo (cargando | listo | error)
  *  sinCatalogo → true mientras no hay productos cargados
  *  onPagar()   → abre el checkout (drawer)
- *  onVerProducto(linea), onIrCatalogo(), onReintentar(), avisar(texto)
+ *  onVerProducto(linea), onIrCatalogo(), onIrRegalos(), onReintentar(), avisar(texto)
  */
-export default function CarritoPage({ carrito, estado, sinCatalogo, onPagar, onVerProducto, onIrCatalogo, onReintentar, avisar }) {
+export default function CarritoPage({ carrito, estado, sinCatalogo, onPagar, onVerProducto, onIrCatalogo, onIrRegalos, onReintentar, avisar }) {
   const {
     items, itemsSeleccionados, noDisponibles, lineasGuardadas,
     piezasSeleccionadas, subtotal, ahorro, envio, total,
@@ -113,29 +114,29 @@ export default function CarritoPage({ carrito, estado, sinCatalogo, onPagar, onV
 
   const hayLineas = items.length + noDisponibles.length > 0;
 
+  const hayResumen = items.length > 0;
+
   return (
     <main className="mx-auto max-w-7xl px-4 py-6">
-      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_20rem]">
-        <section className={`${tarjeta} p-4 sm:p-5`} aria-labelledby="titulo-carrito">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 pb-3">
-            <h1 id="titulo-carrito" className="text-2xl font-extrabold text-[#0B1D3A]">Tu carrito</h1>
-            <a href={RUTA_CARRITO} target="_blank" rel="noreferrer" className={accion}>Abrir en otra pestaña</a>
-          </div>
+      <header className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-[#0B1D3A] px-5 py-5 text-white">
+        <div>
+          <h1 id="titulo-carrito" className="text-2xl font-extrabold leading-tight sm:text-3xl">Tu carrito</h1>
+          {hayLineas && <p className="mt-1 text-sm text-sky-200">{piezasSeleccionadas} {piezasSeleccionadas === 1 ? "pieza seleccionada" : "piezas seleccionadas"}</p>}
+        </div>
+        <a href={RUTA_CARRITO} target="_blank" rel="noreferrer" className="rounded-full border border-white/30 px-3 py-1.5 text-xs font-bold transition hover:bg-white/10 focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60">Abrir en otra pestaña</a>
+      </header>
 
-          {!hayLineas && (
-            <div className="py-12 text-center">
-              <p className="mb-4 text-slate-500">Tu carrito está vacío.</p>
-              <button type="button" className={btn} onClick={onIrCatalogo}>Ver catálogo</button>
-            </div>
-          )}
+      <div className={`grid items-start gap-5 ${hayResumen ? "lg:grid-cols-[minmax(0,1fr)_22rem]" : ""}`}>
+        <section className={`${tarjeta} px-4 sm:px-6`} aria-labelledby="titulo-carrito">
+          {!hayLineas && <CarritoVacio onCatalogo={onIrCatalogo} onRegalos={onIrRegalos} />}
 
           {items.length > 0 && (
-            <div className="flex flex-wrap items-center justify-between gap-2 py-3">
-              <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-200 py-3">
+              <label className="flex cursor-pointer items-center gap-2 text-sm font-semibold text-[#0B1D3A]">
                 <input type="checkbox" checked={todosMarcados} onChange={(e) => seleccionarTodos(e.target.checked)} className="h-4 w-4 accent-[#0B1D3A]" />
                 {todosMarcados ? "Deseleccionar todos" : "Seleccionar todos"}
               </label>
-              <button type="button" className={accion} disabled={!itemsSeleccionados.length} onClick={compartirCarrito}>
+              <button type="button" className={`${accion} disabled:cursor-not-allowed disabled:opacity-40`} disabled={!itemsSeleccionados.length} onClick={compartirCarrito}>
                 <Share2 size={14} aria-hidden="true" />Compartir selección
               </button>
             </div>
@@ -143,18 +144,18 @@ export default function CarritoPage({ carrito, estado, sinCatalogo, onPagar, onV
 
           <ul className="divide-y divide-slate-200">
             {items.map((p) => (
-              <li key={p.llave} className="flex gap-3 py-4">
+              <li key={p.llave} className="flex gap-3 py-5 sm:gap-4">
                 <input type="checkbox" checked={seleccionados.has(p.llave)} onChange={() => alternarSeleccion(p.llave)} aria-label={`Seleccionar ${nombreLinea(p)}`} className="mt-1 h-4 w-4 shrink-0 accent-[#0B1D3A]" />
                 <Miniatura linea={p} onVerProducto={onVerProducto} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap justify-between gap-x-3">
-                    <p className="min-w-0 flex-1 font-semibold">{p.nombre}</p>
+                <div className="min-w-0 flex-1 space-y-1">
+                  <div className="flex flex-wrap justify-between gap-x-4">
+                    <p className="min-w-0 flex-1 basis-40 text-base font-bold leading-snug text-[#0B1D3A]">{p.nombre}</p>
                     <p className="text-lg font-extrabold text-[#0B1D3A]">{mxn(p.precio * p.cantidad)}</p>
                   </div>
                   {p.variante_nombre && <p className="text-xs text-slate-500">{p.variante_nombre}</p>}
                   <Disponibilidad linea={p} />
                   <Precio linea={p} />
-                  <div className="mt-2 flex flex-wrap items-center gap-1">
+                  <div className="flex flex-wrap items-center gap-1 pt-2">
                     <Cantidad valor={p.cantidad} max={p.stock} cambiar={(n) => cambiarCantidad(p, n)} />
                     <button type="button" className={accion} onClick={() => eliminar(p.llave)}><Trash2 size={14} aria-hidden="true" />Eliminar</button>
                     <button type="button" className={accion} onClick={() => guardarParaDespues(p.llave)}><Bookmark size={14} aria-hidden="true" />Guardar para más tarde</button>
@@ -164,13 +165,13 @@ export default function CarritoPage({ carrito, estado, sinCatalogo, onPagar, onV
               </li>
             ))}
             {noDisponibles.map((p) => (
-              <li key={p.llave} className="flex gap-3 py-4">
+              <li key={p.llave} className="flex gap-3 py-5 sm:gap-4">
                 <Miniatura linea={p} onVerProducto={onVerProducto} />
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 space-y-1">
                   <p className="font-semibold text-slate-600">{p.nombre}</p>
                   {p.variante_nombre && <p className="text-xs text-slate-500">{p.variante_nombre}</p>}
                   <Disponibilidad linea={p} />
-                  <div className="mt-2 flex flex-wrap gap-1">
+                  <div className="flex flex-wrap gap-1 pt-2">
                     <button type="button" className={accion} onClick={() => eliminar(p.llave)}><Trash2 size={14} aria-hidden="true" />Eliminar</button>
                     <button type="button" className={accion} onClick={() => guardarParaDespues(p.llave)}><Bookmark size={14} aria-hidden="true" />Guardar para más tarde</button>
                   </div>
@@ -180,34 +181,29 @@ export default function CarritoPage({ carrito, estado, sinCatalogo, onPagar, onV
           </ul>
         </section>
 
-        {items.length > 0 && (
-          <aside className={`${tarjeta} space-y-2 p-4 text-sm lg:sticky lg:top-44`} aria-label="Resumen del pedido">
-            <p className="flex items-center gap-2 font-semibold">
-              <Truck size={18} className="shrink-0 text-blue-800" />
-              {!itemsSeleccionados.length ? "Marca productos para calcular el envío" : envio ? `Te faltan ${mxn(ENVIO_GRATIS - subtotal)} para envío gratis` : "¡Ya tienes envío gratis!"}
-            </p>
-            <div className="flex justify-between"><span>Subtotal ({piezasSeleccionadas} {piezasSeleccionadas === 1 ? "pieza" : "piezas"})</span><span>{mxn(subtotal)}</span></div>
-            {ahorro > 0 && <div className="flex justify-between font-semibold text-green-700"><span>Ahorro por mayoreo (ya incluido)</span><span>{mxn(ahorro)}</span></div>}
-            <div className="flex justify-between"><span>Envío</span><span>{!itemsSeleccionados.length ? "—" : envio ? mxn(envio) : "Gratis"}</span></div>
-            <div className="flex justify-between text-xl font-extrabold"><span>Total</span><span>{mxn(total)}</span></div>
+        {hayResumen && (
+          <aside className={`${tarjeta} space-y-4 p-5 lg:sticky lg:top-44`} aria-label="Resumen del pedido">
+            <h2 className="text-lg font-extrabold text-[#0B1D3A]">Resumen</h2>
+            <BarraEnvio subtotal={subtotal} envio={envio} />
+            <TotalesPedido piezas={piezasSeleccionadas} subtotal={subtotal} ahorro={ahorro} envio={envio} total={total} />
             <button type="button" className={`${btn} w-full`} disabled={!itemsSeleccionados.length} onClick={onPagar}>Proceder al pago</button>
           </aside>
         )}
       </div>
 
       {Boolean(lineasGuardadas.length) && (
-        <section className={`${tarjeta} mt-6 p-4 sm:p-5`} aria-labelledby="titulo-guardados">
+        <section className="mt-8" aria-labelledby="titulo-guardados">
           <h2 id="titulo-guardados" className="text-xl font-extrabold text-[#0B1D3A]">Guardado para más tarde ({lineasGuardadas.length})</h2>
           <ul className="mt-3 grid gap-3 md:grid-cols-2">
             {lineasGuardadas.map((p) => (
-              <li key={p.llave} className="flex gap-3 rounded-xl border border-slate-200 p-3">
+              <li key={p.llave} className={`${tarjeta} flex gap-3 p-3`}>
                 <Miniatura linea={p} onVerProducto={onVerProducto} />
-                <div className="min-w-0 flex-1">
+                <div className="min-w-0 flex-1 space-y-1">
                   <p className="line-clamp-2 text-sm font-semibold">{p.nombre}</p>
                   {p.variante_nombre && <p className="text-xs text-slate-500">{p.variante_nombre}</p>}
                   {p.estado === "ok" && <p className="font-extrabold text-[#0B1D3A]">{mxn(p.precio)} c/u · {p.cantidad} {p.cantidad === 1 ? "pieza" : "piezas"}</p>}
                   <Disponibilidad linea={p} />
-                  <div className="mt-2 flex flex-wrap gap-1">
+                  <div className="flex flex-wrap gap-1 pt-2">
                     <button
                       type="button"
                       className={`${btn} !px-3 !py-1.5 text-xs`}
