@@ -13,6 +13,7 @@ import ProductoDetallePage from "./components/ProductoDetallePage";
 import useRuta, { rutaCategoria, rutaProducto, alClicEnlace, RUTA_CONFIGURACION } from "./hooks/useRuta";
 import CarritoDrawer, { AvisoPago, useCheckout } from "./components/CarritoDrawer";
 import useProductos, { cantidadEnCarrito, llaveCarrito } from "./hooks/useProductos";
+import { calcularMayoreo } from "./utils/mayoreo";
 import { ENVIO_GRATIS, COSTO_ENVIO, CLAVE_CARRITO, CONTACTO, POLITICAS, mxn, leerCarrito, btn } from "./config/tienda";
 
 function DatosContacto() {
@@ -33,9 +34,9 @@ function DatosContacto() {
 // (producto_id o producto_id:variante_id); `id` sigue siendo el del producto, que es lo que espera el servidor.
 function lineaCarrito(p, v, cantidad) {
   const base = { ...p, llave: llaveCarrito(p.id, v?.id), variante_id: v?.id ?? null, variante_nombre: v?.nombre ?? "", cantidad };
-  if (!v) return base;
+  if (!v) return conMayoreo(base);
   const fotos = v.imagen ? [v.imagen, ...(p.imagenes ?? []).filter((u) => u !== v.imagen)] : p.imagenes;
-  return {
+  return conMayoreo({
     ...base,
     precio: v.precio,
     stock: v.stock,
@@ -43,7 +44,19 @@ function lineaCarrito(p, v, cantidad) {
     imagenes: fotos,
     imagen: fotos?.[0] || p.imagen,
     foto: fotos?.[0] || p.foto,
-  };
+  });
+}
+
+// Aplica el escalón según las piezas de ESTA línea (no se suman variantes distintas).
+// `precio` queda como precio unitario efectivo; `precio_base` conserva el precio sin mayoreo.
+function conMayoreo(linea) {
+  const m = calcularMayoreo({
+    precioBase: linea.precio,
+    precios_mayoreo: linea.precios_mayoreo,
+    piezas_por_caja: linea.piezas_por_caja,
+    cantidad: linea.cantidad,
+  });
+  return { ...linea, precio: m.precioUnitario, precio_base: m.precioBase, ahorro: m.ahorro, escalon: m.escalonActivo };
 }
 
 function Tienda() {
@@ -73,7 +86,8 @@ function Tienda() {
     return candidatas.filter(([, c]) => c > 0).map(([v, c]) => lineaCarrito(p, v, c));
   });
   const piezas = items.reduce((s, p) => s + p.cantidad, 0);
-  const subtotal = items.reduce((s, p) => s + p.precio * p.cantidad, 0);
+  // Redondeo a centavos para que los decimales del mayoreo no afecten el umbral de envío gratis
+  const subtotal = Math.round(items.reduce((s, p) => s + p.precio * p.cantidad, 0) * 100) / 100;
   const envio = subtotal === 0 || subtotal >= ENVIO_GRATIS ? 0 : COSTO_ENVIO;
   const total = subtotal + envio;
 

@@ -5,6 +5,7 @@ import { InsigniaStock } from "./ProductoCard";
 import { Corazon, Huellita } from "./Kawaii";
 import { ENVIO_GRATIS, mxn } from "../config/tienda";
 import { infoStock, cantidadEnCarrito } from "../hooks/useProductos";
+import { calcularMayoreo } from "../utils/mayoreo";
 import { alClicEnlace, rutaCategoria } from "../hooks/useRuta";
 import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabase";
@@ -24,6 +25,42 @@ function Estrellas({ valor, size = 16 }) {
         <Star key={i} size={size} aria-hidden="true" className={i <= Math.round(valor) ? "fill-amber-400 text-amber-400" : "text-slate-300"} />
       ))}
     </span>
+  );
+}
+
+// Tabla de escalones. Solo muestra los que bajan el precio de referencia.
+// `cantidad` = piezas que tendría la línea (carrito + selección); 0 si aún falta elegir opción.
+function TablaMayoreo({ escalones, precio, cantidad, necesitaElegir }) {
+  const filas = escalones.filter((e) => e.precio_unitario < precio);
+  if (!filas.length) return null;
+  const activo = calcularMayoreo({ precioBase: precio, precios_mayoreo: escalones, cantidad }).escalonActivo;
+
+  return (
+    <div className="overflow-hidden rounded-2xl border border-amber-200">
+      <table className="w-full text-left text-sm">
+        <caption className="bg-amber-100 px-3 py-2 text-left font-extrabold text-[#0B1D3A]">Precios de mayoreo</caption>
+        <thead className="bg-amber-50 text-xs text-slate-600">
+          <tr>
+            <th scope="col" className="px-3 py-1.5 font-semibold">Cantidad</th>
+            <th scope="col" className="px-3 py-1.5 text-right font-semibold">Precio por pieza</th>
+          </tr>
+        </thead>
+        <tbody>
+          {filas.map((e) => {
+            const on = activo?.cantidad_minima === e.cantidad_minima;
+            return (
+              <tr key={e.cantidad_minima} className={`border-t border-amber-100 ${on ? "bg-lime-100 font-extrabold text-[#0B1D3A]" : "text-slate-700"}`}>
+                <td className="px-3 py-2">{e.cantidad_minima} pzas o más{on && <span className="sr-only"> (precio aplicado)</span>}</td>
+                <td className="px-3 py-2 text-right">{mxn(e.precio_unitario)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      <p className="border-t border-amber-100 px-3 py-2 text-xs text-slate-500">
+        {necesitaElegir ? "Elige una opción. " : ""}Las cantidades de distintas opciones no se combinan.
+      </p>
+    </div>
   );
 }
 
@@ -170,6 +207,19 @@ export default function ProductoDetallePage({ p, sinCatalogo, carrito, agregar, 
   // "Ver más" solo cuando hay algo que desplegar
   const larga = (p.desc?.length ?? 0) > 180 || (p.desc?.split("\n").length ?? 0) > 4 || Boolean(p.sku);
 
+  // Mayoreo: se calcula con lo que ya está en el carrito de esta misma opción
+  const mayoreo = (piezasLinea) => calcularMayoreo({
+    precioBase: precio,
+    precios_mayoreo: p.precios_mayoreo,
+    piezas_por_caja: p.piezas_por_caja,
+    cantidad: piezasLinea,
+  });
+  const { piezasPorCaja } = mayoreo(0);
+  const unitarioSeleccion = necesitaElegir ? precio : mayoreo(enCarrito + cant).precioUnitario;
+  const cabeCaja = Boolean(piezasPorCaja) && !necesitaElegir && info.disp >= piezasPorCaja;
+  // Sin opción elegida, la tabla se compara contra la opción más cara para no ocultar escalones
+  const precioTabla = necesitaElegir ? Math.max(...opciones.map((v) => v.precio)) : precio;
+
   return (
     <main className="mx-auto max-w-6xl space-y-4 px-4 py-4">
       <nav aria-label="Ruta de navegación" className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm text-slate-500">
@@ -210,6 +260,12 @@ export default function ProductoDetallePage({ p, sinCatalogo, carrito, agregar, 
             </p>
             {antes && <p className="flex items-center gap-1 text-sm font-semibold text-green-700"><Corazon size={12} />Ahorras {mxn(antes - precio)}</p>}
           </div>
+          <TablaMayoreo
+            escalones={p.precios_mayoreo ?? []}
+            precio={precioTabla}
+            cantidad={necesitaElegir ? 0 : enCarrito + (info.agotado ? 0 : cant)}
+            necesitaElegir={necesitaElegir}
+          />
           {opciones.length > 0 && (
             <div>
               <p className="text-sm text-slate-600">Opción: <b className="text-[#0B1D3A]">{variante?.nombre ?? "elige una"}</b></p>
@@ -252,7 +308,7 @@ export default function ProductoDetallePage({ p, sinCatalogo, carrito, agregar, 
             <Truck size={20} className="shrink-0 text-blue-800" aria-hidden="true" />
             <div>
               <p className="font-extrabold text-[#0B1D3A]">Llega en 2–4 días hábiles</p>
-              <p>{precio * cant >= ENVIO_GRATIS ? "Este pedido tiene envío gratis" : `Envío gratis en compras desde ${mxn(ENVIO_GRATIS)}`}</p>
+              <p>{unitarioSeleccion * cant >= ENVIO_GRATIS ? "Este pedido tiene envío gratis" : `Envío gratis en compras desde ${mxn(ENVIO_GRATIS)}`}</p>
             </div>
           </div>
           <div aria-live="polite">{!necesitaElegir && <InsigniaStock info={info} />}</div>
@@ -264,6 +320,20 @@ export default function ProductoDetallePage({ p, sinCatalogo, carrito, agregar, 
             <button onClick={() => { if (necesitaElegir) return; agregar(p, cant, variante); setN(1); }} disabled={necesitaElegir || info.agotado} className={`${boton} inline-flex items-center justify-center gap-2 bg-amber-300 text-[#0B1D3A] hover:bg-amber-200`}>
               <ShoppingBag size={18} aria-hidden="true" />{necesitaElegir ? "Elige una opción" : info.agotado ? "Agotado" : "Agregar al carrito"}
             </button>
+            {piezasPorCaja && (
+              <>
+                <button onClick={() => { if (!cabeCaja) return; agregar(p, piezasPorCaja, variante); setN(1); }} disabled={!cabeCaja} className={`${boton} inline-flex items-center justify-center gap-2 border-2 border-[#0B1D3A] bg-white text-[#0B1D3A] hover:bg-sky-50`}>
+                  <PackageCheck size={18} aria-hidden="true" />Agregar 1 caja ({piezasPorCaja} pzas)
+                </button>
+                {!necesitaElegir && (
+                  <p className="text-center text-xs text-slate-500">
+                    {cabeCaja
+                      ? `Con la caja pagarías ${mxn(mayoreo(enCarrito + piezasPorCaja).precioUnitario)} por pieza`
+                      : "No hay piezas suficientes para una caja completa."}
+                  </p>
+                )}
+              </>
+            )}
           </div>
           <ul className="grid grid-cols-3 gap-2 border-t border-slate-100 pt-4 text-center text-xs font-semibold text-slate-600">
             {[[ShieldCheck, "Pagos seguros"], [PackageCheck, "Envío protegido"], [MessageCircle, "Atención directa"]].map(([Icono, texto]) => (

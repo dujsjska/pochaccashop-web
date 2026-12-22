@@ -426,6 +426,7 @@ export default function CarritoDrawer({
     errorPedido, setErrorPedido, pedidoCreado, setPedidoCreado, confirmarPedido, conSesion,
   } = checkout;
   const confirmacion = pedidoCreado && items.length === 0;
+  const ahorroMayoreo = items.reduce((s, p) => s + (p.ahorro || 0), 0);
 
   return (
     <div className="fixed inset-0 z-40" style={{ background: "rgba(15,23,42,.6)" }} onClick={onCerrar}>
@@ -464,7 +465,13 @@ export default function CarritoDrawer({
                     <div className="flex-1">
                       <p className="line-clamp-2 text-sm font-semibold">{p.nombre}</p>
                       {p.variante_nombre && <p className="line-clamp-1 text-xs text-slate-500">{p.variante_nombre}</p>}
-                      <p className="mb-2 font-extrabold">{mxn(p.precio * p.cantidad)}</p>
+                      {p.escalon && (
+                        <p className="mt-1 text-xs text-slate-600">
+                          <s className="text-slate-400">{mxn(p.precio_base)}</s> <b>{mxn(p.precio)} c/u</b> · Mayoreo desde {p.escalon.cantidad_minima} pzas
+                        </p>
+                      )}
+                      <p className={`font-extrabold ${p.ahorro > 0 ? "" : "mb-2"}`}>{mxn(p.precio * p.cantidad)}</p>
+                      {p.ahorro > 0 && <p className="mb-2 text-xs font-semibold text-green-700">Ahorras {mxn(p.ahorro)}</p>}
                       <Cantidad valor={p.cantidad} max={p.stock} cambiar={(n) => setCarrito((c) => ({ ...c, [p.llave]: Math.max(1, Math.min(p.stock, n)) }))} />
                     </div>
                     <button aria-label={`Eliminar ${p.nombre}${p.variante_nombre ? ` — ${p.variante_nombre}` : ""}`} onClick={() => quitar(p.llave)} className="self-start p-1 text-slate-400 hover:text-red-600"><Trash2 size={18} /></button>
@@ -544,6 +551,7 @@ export default function CarritoDrawer({
             {items.length > 0 && (
               <div className="space-y-2 border-t bg-white p-4 text-sm">
                 <div className="flex justify-between"><span>Subtotal</span><span>{mxn(subtotal)}</span></div>
+                {ahorroMayoreo > 0 && <div className="flex justify-between font-semibold text-green-700"><span>Ahorro por mayoreo (ya incluido)</span><span>{mxn(ahorroMayoreo)}</span></div>}
                 <div className="flex justify-between"><span>Envío</span><span>{envio ? mxn(envio) : "Gratis"}</span></div>
                 <div className="flex justify-between text-xl font-extrabold"><span>Total</span><span>{mxn(total)}</span></div>
                 {errorPedido && <p role="alert" className="text-sm text-red-600">{errorPedido}</p>}

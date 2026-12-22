@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { supabase, urlImagen } from "../lib/supabase";
 import { numero } from "../config/tienda";
+import { normalizarEscalones, normalizarPiezasPorCaja } from "../utils/mayoreo";
 
 // Junta las imágenes del producto (columna imagenes text[]), sin vacíos ni repetidas.
 // Acepta URLs completas o nombres de archivo dentro del bucket "productos".
@@ -31,6 +32,8 @@ export function filaAProducto(f, orden = 0) {
     stock: Math.max(0, Math.floor(numero(f.stock))),
     promos: Array.isArray(f.promos) ? f.promos.map((x) => String(x).trim()).filter(Boolean) : [],
     variantes: [], // variantes activas (tabla producto_variantes); vacío = producto simple
+    piezas_por_caja: normalizarPiezasPorCaja(f.piezas_por_caja), // null = no se vende por caja
+    precios_mayoreo: normalizarEscalones(f.precios_mayoreo), // vacío = sin mayoreo
   };
 }
 
@@ -109,9 +112,10 @@ export default function useProductos() {
         const [resp, filasVariantes] = await Promise.all([
           supabase
             .from("productos")
-            .select("id, sku, nombre, precio, precio_anterior, stock, descripcion, imagenes, promos, created_at, categorias(nombre, slug)")
+            .select("id, sku, nombre, precio, precio_anterior, stock, descripcion, imagenes, promos, created_at, piezas_por_caja, categorias(nombre, slug), precios_mayoreo(cantidad_minima, precio_unitario)")
             .eq("activo", true)
             .order("created_at", { ascending: true })
+            .order("cantidad_minima", { referencedTable: "precios_mayoreo", ascending: true })
             .abortSignal(control.signal),
           cargarVariantesActivas(control.signal),
         ]);
