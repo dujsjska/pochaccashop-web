@@ -11,7 +11,7 @@ import CatalogoSection from "./components/CatalogoSection";
 import { Modal } from "./components/VistaRapidaModal";
 import ProductoDetallePage from "./components/ProductoDetallePage";
 import ListaRegalos from "./components/ListaRegalos";
-import useRuta, { rutaCategoria, rutaProducto, alClicEnlace, RUTA_CONFIGURACION } from "./hooks/useRuta";
+import useRuta, { rutaCategoria, rutaProducto, alClicEnlace, RUTA_CONFIGURACION, RUTA_REGALOS } from "./hooks/useRuta";
 import CarritoDrawer, { AvisoPago, useCheckout } from "./components/CarritoDrawer";
 import useProductos, { cantidadEnCarrito, llaveCarrito } from "./hooks/useProductos";
 import useListaRegalos from "./hooks/useListaRegalos";
@@ -66,17 +66,16 @@ function Tienda() {
   const [busqueda, setBusqueda] = useState("");
   const [carrito, setCarrito] = useState(leerCarrito); // { llave: cantidad } · llave = producto_id o producto_id:variante_id
   const { productos, estado, recargar } = useProductos();
-  const { estado: estadoLista, recargar: recargarLista } = useListaRegalos();
+  const { cantidadTotal: regalos } = useListaRegalos();
   const [abierto, setAbierto] = useState(false);
   const [toast, setToast] = useState("");
   const catalogo = useRef(null);
   const contacto = useRef(null);
-  const listaRegalosRef = useRef(null);
   const [cuentaAbierta, setCuentaAbierta] = useState(false);
   const [politica, setPolitica] = useState(null);
   const [promo, setPromo] = useState(null);
 
-  // Rutas internas: /, /categoria/:nombre, /producto/:id y /cuenta/configuracion
+  // Rutas internas: /, /categoria/:nombre, /producto/:id, /lista-regalos y /cuenta/configuracion
   const { ruta, navegar, volver } = useRuta();
   const destino = useRef(null); // sección a la que hay que bajar después de cambiar de vista
   const ultimaCategoria = useRef("Todos"); // el catálogo oculto conserva su filtro mientras se ve un producto
@@ -197,8 +196,10 @@ function Tienda() {
   const enConfiguracion = ruta.vista === "configuracion";
   const irContacto = () => (enConfiguracion ? irA("/", contacto) : bajarA(contacto));
   const irConfiguracion = () => irA(RUTA_CONFIGURACION);
+  const enRegalos = ruta.vista === "regalos";
+  const irRegalos = () => irA(RUTA_REGALOS);
   const salir = async () => { await cerrarSesion(); if (enConfiguracion) irInicio(); };
-  const menu = [["Inicio", irInicio], ["Productos", irCatalogo], ["Contacto", irContacto]];
+  const menu = [["Inicio", irInicio], ["Productos", irCatalogo], [regalos ? `Regalos (${regalos})` : "Regalos", irRegalos], ["Contacto", irContacto]];
 
   return (
     <div className="min-h-screen text-slate-900" style={{ background: "#F8FAFC", fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif" }}>
@@ -240,7 +241,7 @@ function Tienda() {
       )}
 
       {/* Se oculta (no se desmonta) para que "Atrás" regrese al mismo punto */}
-      <div hidden={ruta.vista === "producto" || enConfiguracion}>
+      <div hidden={ruta.vista === "producto" || enConfiguracion || enRegalos}>
         <CatalogoSection
           productos={productos}
           estado={estado}
@@ -281,20 +282,20 @@ function Tienda() {
         <ConfiguracionPage onVolver={volver} onInicio={irInicio} onEntrar={() => pedirCuenta()} onCerrarSesion={salir} />
       )}
 
+      {enRegalos && (
+        <ListaRegalos
+          productos={productos}
+          estado={estado}
+          carrito={carrito}
+          onPasarAlCarrito={pasarAlCarrito}
+          onVerProducto={verProducto}
+          onIrCatalogo={irCatalogo}
+          onReintentar={recargar}
+        />
+      )}
+
       {/* Secciones informativas: ocultas en Configuración */}
       <div hidden={enConfiguracion}>
-        <div ref={listaRegalosRef}>
-          <ListaRegalos
-            productos={productos}
-            estado={estadoLista}
-            carrito={carrito}
-            onPasarAlCarrito={pasarAlCarrito}
-            onVerProducto={verProducto}
-            onIrCatalogo={irCatalogo}
-            onReintentar={recargarLista}
-          />
-        </div>
-
         <section className="mx-auto max-w-3xl px-4 py-12 text-center">
           <h2 className="text-2xl font-extrabold">Sobre PochaccaShop</h2>
           <p className="mt-3 leading-relaxed text-slate-600">PochaccaShop nace de la trayectoria de POCHACCA2013, nuestra tienda MercadoLíder Gold con más de 10,000 ventas. Esa experiencia atendiendo clientes en México es la base de nuestro compromiso: variedad de productos útiles, calidad y atención en cada pedido.</p>

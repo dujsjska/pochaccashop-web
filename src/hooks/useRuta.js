@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 
 export const RUTA_CONFIGURACION = "/cuenta/configuracion";
+export const RUTA_REGALOS = "/lista-regalos";
 export const rutaProducto = (id) => `/producto/${encodeURIComponent(id)}`;
 export const rutaCategoria = (c) => (c === "Todos" ? "/" : `/categoria/${encodeURIComponent(c)}`);
 
@@ -14,6 +15,7 @@ export function alClicEnlace(e, accion) {
 function leerRuta() {
   const [, vista, valor] = window.location.pathname.split("/");
   if (vista === "cuenta" && valor === "configuracion") return { vista: "configuracion", valor: "" };
+  if (vista === "lista-regalos") return { vista: "regalos", valor: "" };
   if ((vista === "producto" || vista === "categoria") && valor) {
     try { return { vista, valor: decodeURIComponent(valor) }; } catch {}
   }

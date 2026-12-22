@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { ShoppingBag } from "lucide-react";
+import { Gift, ShoppingBag } from "lucide-react";
 import { Corazon, Huellita, FotoVacia } from "./Kawaii";
 import { mxn } from "../config/tienda";
 import { infoStock } from "../hooks/useProductos";
 import { alClicEnlace, rutaProducto } from "../hooks/useRuta";
+import useListaRegalos from "../hooks/useListaRegalos";
 
 // Insignia de existencias: punto de color + texto (misma forma en todas las tarjetas)
 export function InsigniaStock({ info }) {
@@ -68,9 +69,27 @@ export function ImagenTarjeta({ p, abrir, agotado }) {
 // Tarjeta del catálogo. `enCarrito` = unidades de este producto ya en el carrito.
 export default function ProductoCard({ p, enCarrito, onVista, onAgregar }) {
   const info = infoStock(p, enCarrito);
+  const { items, alternar } = useListaRegalos();
+  const enLista = items.some((x) => x.producto_id === String(p.id));
+  // Con opciones se elige en el detalle; sin opciones se guarda o quita aquí mismo
+  const conOpciones = Boolean(p.variantes?.length);
   return (
     <article className="group relative flex flex-col overflow-hidden rounded-[22px] border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,.04),0_8px_18px_-12px_rgba(30,64,175,.2)] transition duration-300 hover:-translate-y-1 hover:border-sky-200 hover:shadow-[0_16px_32px_-14px_rgba(11,27,74,.33)]">
-      <ImagenTarjeta p={p} abrir={() => onVista(p)} agotado={info.agotado} />
+      <div className="relative">
+        <ImagenTarjeta p={p} abrir={() => onVista(p)} agotado={info.agotado} />
+        <button
+          type="button"
+          onClick={() => (conOpciones ? onVista(p) : alternar(p.id))}
+          aria-pressed={conOpciones ? undefined : enLista}
+          aria-label={conOpciones ? `Elegir opción de ${p.nombre} para tu lista de regalos` : `${enLista ? "Quitar de" : "Guardar en"} la lista de regalos: ${p.nombre}`}
+          title={conOpciones ? "Elige una opción para regalar" : enLista ? "Quitar de la lista de regalos" : "Guardar en la lista de regalos"}
+          className={`absolute bottom-2 right-2 grid h-9 w-9 place-items-center rounded-full border shadow-sm transition focus:outline-none focus-visible:ring-4 focus-visible:ring-pink-300/70 ${
+            enLista ? "border-pink-400 bg-pink-400 text-white" : "border-pink-100 bg-white/95 text-pink-500 hover:bg-pink-50"
+          }`}
+        >
+          <Gift size={17} aria-hidden="true" />
+        </button>
+      </div>
       <div className="flex flex-1 flex-col border-t border-slate-100 p-3 sm:p-3.5">
         <p className="flex items-center gap-1 text-[0.7rem] font-bold uppercase tracking-wide text-blue-700">
           <Huellita size={11} className="shrink-0" />

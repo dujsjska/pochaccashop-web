@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ArrowLeft, ShoppingBag, Truck, Star, Loader2, ShieldCheck, PackageCheck, MessageCircle } from "lucide-react";
+import { ArrowLeft, ShoppingBag, Truck, Star, Loader2, ShieldCheck, PackageCheck, MessageCircle, Gift } from "lucide-react";
 import { Galeria, Cantidad } from "./VistaRapidaModal";
 import { InsigniaStock } from "./ProductoCard";
 import { Corazon, Huellita } from "./Kawaii";
@@ -10,6 +10,7 @@ import { alClicEnlace, rutaCategoria } from "../hooks/useRuta";
 import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabase";
 import Carruseles from "./Carruseles";
+import useListaRegalos from "../hooks/useListaRegalos";
 import { SelectorFotos, FotosResena, subirFotos, borrarFotos } from "./ResenaFotos";
 
 const enlace = "rounded hover:text-blue-900 hover:underline focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60";
@@ -171,6 +172,7 @@ export default function ProductoDetallePage({ p, sinCatalogo, carrito, agregar, 
   const [verMas, setVerMas] = useState(false);
   const opiniones = useRef(null);
   const { user } = useAuth();
+  const { contiene, alternar } = useListaRegalos();
   const { lista, estado, cargar } = useResenas(p?.id);
   const { secciones, variantes: modelosFoto } = useFicha(p?.id);
   const [modelo, setModelo] = useState(null); // selector antiguo (solo cambia la foto), para productos sin variantes reales
@@ -194,6 +196,7 @@ export default function ProductoDetallePage({ p, sinCatalogo, carrito, agregar, 
   const variante = opciones.length === 1 ? opciones[0] : (opciones.find((v) => v.id === eligio) ?? null);
   const necesitaElegir = opciones.length > 0 && !variante;
   const enCarrito = cantidadEnCarrito(carrito, p, variante);
+  const enLista = !necesitaElegir && contiene(p.id, variante?.id);
   const info = infoStock(variante ?? p, enCarrito);
   const cant = Math.min(Math.max(1, n), Math.max(1, info.disp));
   const precio = variante ? variante.precio : opciones.length ? Math.min(...opciones.map((v) => v.precio)) : p.precio;
@@ -334,6 +337,9 @@ export default function ProductoDetallePage({ p, sinCatalogo, carrito, agregar, 
                 )}
               </>
             )}
+            <button type="button" onClick={() => alternar(p.id, variante?.id)} disabled={necesitaElegir} aria-pressed={enLista} className={`${boton} inline-flex items-center justify-center gap-2 border-2 ${enLista ? "border-pink-400 bg-pink-50 text-pink-700" : "border-pink-200 bg-white text-[#0B1D3A] hover:bg-pink-50"}`}>
+              <Gift size={18} aria-hidden="true" />{enLista ? "En tu lista de regalos · Quitar" : "Guardar en lista de regalos"}
+            </button>
           </div>
           <ul className="grid grid-cols-3 gap-2 border-t border-slate-100 pt-4 text-center text-xs font-semibold text-slate-600">
             {[[ShieldCheck, "Pagos seguros"], [PackageCheck, "Envío protegido"], [MessageCircle, "Atención directa"]].map(([Icono, texto]) => (
