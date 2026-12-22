@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { randomInt, randomUUID } from "node:crypto";
 import { usuarioDeLaPeticion } from "./_usuario.js";
 import { cargarVariantes, resolverLinea } from "./_variantes.js";
+import { validarDireccion, resumenEnvio } from "./_direccion.js";
 
 const ENVIO_GRATIS = 1500;
 const COSTO_ENVIO = 99;
@@ -57,6 +58,9 @@ function validarEntrada(body) {
     throw new ErrorPedido(400, "Tu carrito está vacío o tiene demasiados productos.");
   }
 
+  const { direccion: direccion_envio, problema } = validarDireccion(d.direccion_envio);
+  if (problema) throw new ErrorPedido(400, problema);
+
   const acumulado = new Map();
   for (const it of d.items) {
     const producto_id = String(it?.producto_id ?? "").toLowerCase();
@@ -76,7 +80,7 @@ function validarEntrada(body) {
   }
   const items = [...acumulado.values()];
 
-  return { cliente_nombre, cliente_telefono, cliente_correo, items };
+  return { cliente_nombre, cliente_telefono, cliente_correo, direccion_envio, items };
 }
 
 function urlBase(req) {
@@ -121,7 +125,7 @@ export default async function handler(req, res) {
     const user_id = await usuarioDeLaPeticion(req, supabase);
     if (!user_id) throw new ErrorPedido(401, "Inicia sesión para completar tu compra.");
 
-    const { cliente_nombre, cliente_telefono, cliente_correo, items } = validarEntrada(req.body);
+    const { cliente_nombre, cliente_telefono, cliente_correo, direccion_envio, items } = validarEntrada(req.body);
 
     const ids = [...new Set(items.map((i) => i.producto_id))];
     const { data: productos, error: errProductos } = await supabase
@@ -188,6 +192,7 @@ export default async function handler(req, res) {
           estado: "pendiente",
           total,
           user_id,
+          direccion_envio,
         })
         .select("id, folio")
         .single();
@@ -221,7 +226,7 @@ export default async function handler(req, res) {
       processing_mode: "manual",
       total_amount: aMonto(totalC),
       external_reference: pedido.folio,
-      description: `Pedido ${pedido.folio} - PochaccaShop`,
+      description: `Pedido ${pedido.folio} - PochaccaShop${resumenEnvio(direccion_envio)}`.slice(0, 150),
       payer: {
         email: cliente_correo,
         first_name: partes[0].slice(0, 50),

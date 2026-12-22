@@ -8,6 +8,7 @@ import { createClient } from "@supabase/supabase-js";
 import { usuarioDeLaPeticion } from "./_usuario.js";
 import { randomInt } from "node:crypto";
 import { UUID, normalizarVarianteId, llaveLinea, cargarVariantes, resolverLinea } from "./_variantes.js";
+import { validarDireccion } from "./_direccion.js";
 import {
   enviarCorreo,
   plantillaPedidoSPEI,
@@ -16,7 +17,7 @@ import {
   datosSPEIdeEntorno,
 } from "./_correo.js";
 
-// Reglas de envío (mantenlas iguales a las de src/App.jsx)
+// Reglas de envío (mantenlas iguales a las de src/config/tienda.js)
 const ENVIO_GRATIS = 1500;
 const COSTO_ENVIO = 99;
 
@@ -66,6 +67,9 @@ function validarEntrada(body) {
     throw new ErrorPedido(400, "Tu carrito está vacío o tiene demasiados productos.");
   }
 
+  const { direccion: direccion_envio, problema } = validarDireccion(d.direccion_envio);
+  if (problema) throw new ErrorPedido(400, problema);
+
   // Correo opcional: si viene inválido NO se rechaza el pedido, simplemente no se enviará correo al capturado
   const cliente_correo = normalizarCorreo(d.cliente_correo ?? d.correo ?? d.email);
 
@@ -83,7 +87,7 @@ function validarEntrada(body) {
   }
   const items = [...acumulado.values()];
 
-  return { cliente_nombre, cliente_telefono, cliente_correo, items };
+  return { cliente_nombre, cliente_telefono, cliente_correo, direccion_envio, items };
 }
 
 export default async function handler(req, res) {
@@ -111,7 +115,7 @@ export default async function handler(req, res) {
     const user_id = await usuarioDeLaPeticion(req, supabase);
     if (!user_id) throw new ErrorPedido(401, "Inicia sesión para completar tu compra.");
 
-    const { cliente_nombre, cliente_telefono, cliente_correo, items } = validarEntrada(req.body);
+    const { cliente_nombre, cliente_telefono, cliente_correo, direccion_envio, items } = validarEntrada(req.body);
 
     // 1) Lee precios y stock reales desde la base de datos (productos y, si aplica, sus variantes)
     const ids = [...new Set(items.map((i) => i.producto_id))];
@@ -178,6 +182,7 @@ export default async function handler(req, res) {
           estado: "pendiente",
           total,
           user_id,
+          direccion_envio,
         })
         .select("id, folio")
         .single();
