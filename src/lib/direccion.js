@@ -37,3 +37,33 @@ export function validarDireccion(d) {
   if (!limpiar(d.exterior)) e.exterior = "Escribe el número o S/N.";
   return e;
 }
+
+// Datos extra de la libreta (no van en el texto de perfiles.direccion)
+export function validarEnvio(d) {
+  const e = {};
+  if (limpiar(d.nombre).length < 3) e.nombre = "Escribe el nombre de quien recibe.";
+  if (!/^\d{10}$/.test(d.telefono)) e.telefono = "Escribe los 10 dígitos.";
+  return { ...e, ...validarDireccion(d) };
+}
+
+const plano = (v) => limpiar(v).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase();
+
+// SEPOMEX usa nombres oficiales ("Coahuila de Zaragoza", "México"); se ajustan a ESTADOS_MX
+function normalizarEstado(v) {
+  const n = plano(v);
+  if (n === "mexico") return "Estado de México";
+  if (n === "distrito federal") return "Ciudad de México";
+  return ESTADOS_MX.find((e) => n === plano(e) || n.startsWith(`${plano(e)} de `)) ?? "";
+}
+
+export async function buscarCP(cp, signal) {
+  const r = await fetch(`/api/cp?cp=${cp}`, { signal });
+  if (r.status === 404) throw new Error("No encontramos ese C.P. Revísalo o llena los campos a mano.");
+  if (!r.ok) throw new Error("No pudimos consultar el C.P. Llena los campos a mano.");
+  const data = await r.json();
+  return {
+    estado: normalizarEstado(data.estado),
+    municipio: limpiar(data.municipio),
+    colonias: [...new Set((data.colonias ?? []).map(limpiar).filter(Boolean))],
+  };
+}
