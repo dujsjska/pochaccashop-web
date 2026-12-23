@@ -199,11 +199,10 @@ export default function CarritoPage({ carrito, estado, sinCatalogo, checkout, on
             <Paso n={1} titulo="Resumen" />
             <BarraEnvio subtotal={subtotal} envio={envio} />
             <TotalesPedido piezas={piezasSeleccionadas} subtotal={subtotal} ahorro={ahorro} envio={envio} total={total} />
-            {!haySeleccion ? (
-              <p className="text-sm text-slate-500">Marca al menos un producto para continuar.</p>
-            ) : (
+            {!haySeleccion && <p className="text-sm text-slate-500">Marca al menos un producto para continuar.</p>}
+            <PasosCheckout checkout={checkout} haySeleccion={haySeleccion} />
+            {haySeleccion && (
               <>
-                <PasosCheckout checkout={checkout} />
                 {errorPedido && <p role="alert" className="text-sm text-red-600">{errorPedido}</p>}
                 <button type="button" className={`${btn} w-full`} onClick={confirmarPedido} disabled={enviando || (conSesion && !metodoPago)} aria-busy={enviando}>
                   {!conSesion ? "Inicia sesión para comprar"

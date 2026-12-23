@@ -139,85 +139,92 @@ function SeccionDireccion({ checkout }) {
   );
 }
 
-export default function PasosCheckout({ checkout }) {
+export default function PasosCheckout({ checkout, haySeleccion }) {
   const { metodoPago, setMetodoPago, esMP, cliente, setCliente, enviando, setErrorPedido } = checkout;
 
-  const elegirMetodo = (valor) => {
-    const primeraVez = !metodoPago;
-    setMetodoPago(valor);
+  // Volver a pulsar el método activo lo deselecciona; lo escrito vive en useCheckout y se conserva
+  const alternarMetodo = (valor) => {
+    const siguiente = metodoPago === valor ? null : valor;
+    setMetodoPago(siguiente);
     setErrorPedido("");
-    // La primera vez se acerca el paso que se acaba de revelar
-    if (primeraVez) setTimeout(() => document.getElementById("paso-datos")?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
+    // Al pasar de ninguno a uno, se acerca el paso que se acaba de revelar
+    if (!metodoPago && siguiente) setTimeout(() => document.getElementById("paso-datos")?.scrollIntoView({ behavior: "smooth", block: "nearest" }), 50);
   };
 
   return (
     <>
-              <section className="border-t border-slate-200 pt-4">
-                <Paso n={2} titulo="Método de pago" />
-                <fieldset className="space-y-2" disabled={enviando}>
-                  <legend className="sr-only">Método de pago</legend>
-                  {METODOS_PAGO.map(([valor, Icono, titulo, subtitulo]) => (
-                    <label
-                      key={valor}
-                      className={`flex cursor-pointer items-center gap-3 rounded-xl border-2 p-3 text-sm transition ${metodoPago === valor ? "border-[#0B1D3A] bg-sky-50" : "border-slate-200 bg-white hover:border-sky-300"} ${enviando ? "opacity-60" : ""}`}
-                    >
-                      <input type="radio" name="metodo-pago" value={valor} checked={metodoPago === valor} onChange={() => elegirMetodo(valor)} className="h-4 w-4 accent-[#0B1D3A]" />
-                      <Icono size={20} className="flex-shrink-0 text-blue-800" />
-                      <span className="flex-1">
-                        <span className="block font-bold leading-tight">{titulo}</span>
-                        <span className="block text-xs text-slate-500">{subtitulo}</span>
-                      </span>
-                    </label>
-                  ))}
-                </fieldset>
-              </section>
+      <section className="border-t border-slate-200 pt-4">
+        <Paso n={2} titulo="Método de pago" />
+        <div role="group" aria-label="Método de pago" className="space-y-2">
+          {METODOS_PAGO.map(([valor, Icono, titulo, subtitulo]) => {
+            const activo = metodoPago === valor;
+            return (
+              <button
+                key={valor}
+                type="button"
+                aria-pressed={activo}
+                disabled={enviando || !haySeleccion}
+                onClick={() => alternarMetodo(valor)}
+                className={`flex w-full items-center gap-3 rounded-xl border-2 p-3 text-left text-sm transition focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60 disabled:cursor-not-allowed disabled:opacity-60 ${activo ? "border-[#0B1D3A] bg-sky-50" : "border-slate-200 bg-white enabled:hover:border-sky-300"}`}
+              >
+                <span aria-hidden="true" className={`h-4 w-4 shrink-0 rounded-full border-2 ${activo ? "border-[5px] border-[#0B1D3A]" : "border-slate-400"}`} />
+                <Icono size={20} className="flex-shrink-0 text-blue-800" aria-hidden="true" />
+                <span className="flex-1">
+                  <span className="block font-bold leading-tight">{titulo}</span>
+                  <span className="block text-xs text-slate-500">{subtitulo}</span>
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      </section>
 
-              {metodoPago && (
-                <section id="paso-datos" className="scroll-mt-44 space-y-4 border-t border-slate-200 pt-4 text-sm">
-                  <div>
-                    <Paso n={3} titulo="Tus datos de contacto" />
-                    <div className="grid gap-2">
-                      <input
-                        className={campo}
-                        placeholder="Nombre completo"
-                        aria-label="Nombre completo"
-                        autoComplete="name"
-                        value={cliente.nombre}
-                        disabled={enviando}
-                        onChange={(e) => { setCliente({ ...cliente, nombre: e.target.value }); setErrorPedido(""); }}
-                      />
-                      <input
-                        className={campo}
-                        placeholder="Teléfono (10 dígitos)"
-                        aria-label="Teléfono"
-                        type="tel"
-                        inputMode="numeric"
-                        autoComplete="tel-national"
-                        value={cliente.telefono}
-                        disabled={enviando}
-                        onChange={(e) => { setCliente({ ...cliente, telefono: e.target.value.replace(/\D/g, "").slice(0, 10) }); setErrorPedido(""); }}
-                      />
-                      <input
-                        className={campo}
-                        placeholder={esMP ? "Correo electrónico" : "Correo electrónico (opcional)"}
-                        aria-label="Correo electrónico"
-                        type="email"
-                        inputMode="email"
-                        autoComplete="email"
-                        value={cliente.correo}
-                        disabled={enviando}
-                        onChange={(e) => { setCliente({ ...cliente, correo: e.target.value }); setErrorPedido(""); }}
-                      />
-                    </div>
-                  </div>
-                  <SeccionDireccion checkout={checkout} />
-                  <p className="text-xs text-slate-500">
-                    {esMP
-                      ? "Pagas con tarjeta o en efectivo en OXXO en el sitio seguro de Mercado Pago. Al confirmar te redirigimos para completar el pago."
-                      : "Pagas por Transferencia SPEI. Al confirmar te mostramos los datos para pagar y, si dejas tu correo, también te los enviamos por email."}
-                  </p>
-                </section>
-              )}
+      {haySeleccion && metodoPago && (
+        <section id="paso-datos" className="scroll-mt-44 space-y-4 border-t border-slate-200 pt-4 text-sm">
+          <div>
+            <Paso n={3} titulo="Tus datos de contacto" />
+            <div className="grid gap-2">
+              <input
+                className={campo}
+                placeholder="Nombre completo"
+                aria-label="Nombre completo"
+                autoComplete="name"
+                value={cliente.nombre}
+                disabled={enviando}
+                onChange={(e) => { setCliente({ ...cliente, nombre: e.target.value }); setErrorPedido(""); }}
+              />
+              <input
+                className={campo}
+                placeholder="Teléfono (10 dígitos)"
+                aria-label="Teléfono"
+                type="tel"
+                inputMode="numeric"
+                autoComplete="tel-national"
+                value={cliente.telefono}
+                disabled={enviando}
+                onChange={(e) => { setCliente({ ...cliente, telefono: e.target.value.replace(/\D/g, "").slice(0, 10) }); setErrorPedido(""); }}
+              />
+              <input
+                className={campo}
+                placeholder={esMP ? "Correo electrónico" : "Correo electrónico (opcional)"}
+                aria-label="Correo electrónico"
+                type="email"
+                inputMode="email"
+                autoComplete="email"
+                value={cliente.correo}
+                disabled={enviando}
+                onChange={(e) => { setCliente({ ...cliente, correo: e.target.value }); setErrorPedido(""); }}
+              />
+            </div>
+          </div>
+          <SeccionDireccion checkout={checkout} />
+          <p className="text-xs text-slate-500">
+            {esMP
+              ? "Pagas con tarjeta o en efectivo en OXXO en el sitio seguro de Mercado Pago. Al confirmar te redirigimos para completar el pago."
+              : "Pagas por Transferencia SPEI. Al confirmar te mostramos los datos para pagar y, si dejas tu correo, también te los enviamos por email."}
+          </p>
+        </section>
+      )}
     </>
   );
 }
