@@ -103,9 +103,9 @@ export default function PromocionBanner({ titulo, subtitulo, totalProductos, vig
 
   return (
     // Las medidas en cqw conservan las proporciones del diseño en cualquier ancho
-    <div className="@container mx-auto mb-6 max-w-4xl">
+    <div className="@container mb-6">
       <header
-        className="relative isolate flex min-h-64 flex-col justify-center overflow-hidden rounded-[28px] border border-white/15 px-6 py-8 text-white shadow-[inset_0_1px_0_rgba(255,255,255,.22),inset_0_0_32px_rgba(147,180,255,.12),0_16px_36px_-18px_rgba(11,29,58,.7)] sm:min-h-[42.9cqw] sm:rounded-[32px] sm:px-[5.75cqw] sm:py-[5cqw]"
+        className="relative isolate flex min-h-64 flex-col justify-center overflow-hidden rounded-[28px] border border-white/15 px-6 py-8 text-white shadow-[inset_0_1px_0_rgba(255,255,255,.22),inset_0_0_32px_rgba(147,180,255,.12),0_16px_36px_-18px_rgba(11,29,58,.7)] sm:min-h-[27cqw] sm:rounded-[32px] sm:px-[5.75cqw] sm:py-[2.5cqw]"
         style={{ backgroundColor: BASE, backgroundImage: fondo }}
       >
         {/* Pantallas chicas: solo el racimo superior, en la esquina */}
@@ -113,13 +113,13 @@ export default function PromocionBanner({ titulo, subtitulo, totalProductos, vig
         <Decoraciones viewBox="980 0 513 640" className="inset-y-0 right-0 -z-10 hidden h-full w-[34.4%] sm:block" acento={acento} detalle={detalle} />
 
         <span
-          className="grid h-14 w-14 place-items-center rounded-full border-2 border-white/40 bg-white/10 sm:h-[7.5cqw] sm:w-[7.5cqw]"
+          className="grid h-14 w-14 place-items-center rounded-full border-2 border-white/40 bg-white/10 sm:h-[5.4cqw] sm:w-[5.4cqw]"
           style={{ color: acento, boxShadow: `0 0 28px rgba(${halo},.35), inset 0 0 16px rgba(255,255,255,.12)` }}
         >
-          <Icono aria-hidden="true" strokeWidth={2.2} className="h-7 w-7 sm:h-[3.8cqw] sm:w-[3.8cqw]" />
+          <Icono aria-hidden="true" strokeWidth={2.2} className="h-7 w-7 sm:h-[2.8cqw] sm:w-[2.8cqw]" />
         </span>
 
-        <h1 className="pocha-marca mt-5 text-[2rem] font-extrabold leading-[1.1] sm:mt-[2.8cqw] sm:max-w-[68cqw] sm:text-[length:clamp(2rem,5.4cqw,4.5rem)]">
+        <h1 className="pocha-marca mt-5 text-[2rem] font-extrabold leading-[1.1] sm:mt-[1.4cqw] sm:max-w-[68cqw] sm:text-[length:clamp(1.75rem,4.4cqw,3.5rem)]">
           <span className="relative inline-block">
             <svg aria-hidden="true" focusable="false" viewBox="-14 -14 40 52" className="pointer-events-none absolute -left-[.42em] bottom-[-.2em] h-[.65em] w-[.5em]">
               <Brillante x={-4} y={-2} r={8} color={acento} />
@@ -135,10 +135,10 @@ export default function PromocionBanner({ titulo, subtitulo, totalProductos, vig
         </h1>
 
         {subtitulo && (
-          <p className="mt-3 text-sm font-medium text-white/95 sm:mt-[2cqw] sm:max-w-[66cqw] sm:text-[length:clamp(.9rem,2.4cqw,2rem)]">{subtitulo}</p>
+          <p className="mt-3 text-sm font-medium text-white/95 sm:mt-[1cqw] sm:max-w-[66cqw] sm:text-[length:clamp(.875rem,1.8cqw,1.4rem)]">{subtitulo}</p>
         )}
 
-        <div className="mt-5 flex flex-wrap items-center gap-2 text-xs font-bold sm:mt-[2.6cqw] sm:gap-[1.25cqw] sm:text-[length:clamp(.75rem,1.8cqw,1.45rem)]">
+        <div className="mt-5 flex flex-wrap items-center gap-2 text-xs font-bold sm:mt-[1.6cqw] sm:gap-[1cqw] sm:text-[length:clamp(.75rem,1.3cqw,1.05rem)]">
           {totalProductos != null && (
             <span className="inline-flex items-center gap-[.45em] rounded-full border-2 border-white bg-white px-[1.2em] py-[.6em] text-[#0B1D3A] shadow-md">
               <Icono aria-hidden="true" className="h-[1.2em] w-[1.2em]" />
