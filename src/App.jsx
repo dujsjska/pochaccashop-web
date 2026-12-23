@@ -12,12 +12,13 @@ import { Modal } from "./components/VistaRapidaModal";
 import ProductoDetallePage from "./components/ProductoDetallePage";
 import ListaRegalos from "./components/ListaRegalos";
 import useRuta, { rutaCategoria, rutaProducto, alClicEnlace, RUTA_CONFIGURACION, RUTA_REGALOS, RUTA_CARRITO } from "./hooks/useRuta";
-import CarritoDrawer, { AvisoPago, useCheckout } from "./components/CarritoDrawer";
+import { AvisoPago } from "./components/CarritoResumen";
+import useCheckout from "./hooks/useCheckout";
 import useProductos, { cantidadEnCarrito, llaveCarrito } from "./hooks/useProductos";
 import useListaRegalos from "./hooks/useListaRegalos";
 import useCarritoEstado from "./hooks/useCarritoEstado";
 import CarritoPage from "./components/CarritoPage";
-import { ENVIO_GRATIS, CLAVE_CARRITO, CONTACTO, POLITICAS, mxn, leerCarrito, btn } from "./config/tienda";
+import { ENVIO_GRATIS, CLAVE_CARRITO, CONTACTO, POLITICAS, leerCarrito } from "./config/tienda";
 
 function DatosContacto() {
   const enlaces = [
@@ -39,7 +40,6 @@ function Tienda() {
   const [carrito, setCarrito] = useState(leerCarrito); // { llave: cantidad } · llave = producto_id o producto_id:variante_id
   const { productos, estado, recargar } = useProductos();
   const { cantidadTotal: regalos } = useListaRegalos();
-  const [abierto, setAbierto] = useState(false);
   const [toast, setToast] = useState("");
   const catalogo = useRef(null);
   const contacto = useRef(null);
@@ -57,7 +57,7 @@ function Tienda() {
 
   // Líneas, selección, guardados y totales (subtotal y envío solo cuentan lo marcado)
   const carritoEstado = useCarritoEstado({ carrito, setCarrito, productos });
-  const { items, itemsSeleccionados, piezas, subtotal, envio, total } = carritoEstado;
+  const { itemsSeleccionados, piezas, subtotal } = carritoEstado;
 
   // Comprar y opinar requieren cuenta. `trasEntrar` es lo que sigue al iniciar sesión desde el modal
   const trasEntrar = useRef(null);
@@ -84,15 +84,15 @@ function Tienda() {
   }, [toast]);
 
   useEffect(() => {
-    const esc = (e) => { if (e.key === "Escape") { setAbierto(false); trasEntrar.current = null; setCuentaAbierta(false); setPolitica(null); } };
+    const esc = (e) => { if (e.key === "Escape") { trasEntrar.current = null; setCuentaAbierta(false); setPolitica(null); } };
     window.addEventListener("keydown", esc);
     return () => window.removeEventListener("keydown", esc);
   }, []);
 
   useEffect(() => {
-    document.body.style.overflow = abierto || cuentaAbierta || politica ? "hidden" : "";
+    document.body.style.overflow = cuentaAbierta || politica ? "hidden" : "";
     return () => { document.body.style.overflow = ""; };
-  }, [abierto, cuentaAbierta, politica]);
+  }, [cuentaAbierta, politica]);
 
   // `v` = variante elegida (solo la página de detalle la conoce). Un producto con variantes nunca se agrega
   // "a secas" desde tarjetas o vista rápida: se manda al detalle para que elija opción.
@@ -120,12 +120,11 @@ function Tienda() {
     if (p.variantes?.length && !v) return agregar(p, n, v); // pide elegir opción en lugar de abrir el carrito
     if (n > 0) agregar(p, n, v);
     carritoEstado.marcar(llaveCarrito(p.id, v?.id)); // "Comprar ahora" siempre incluye esa línea
-    const abrir = () => setAbierto(true);
-    if (user) abrir(); else pedirCuenta(abrir);
+    if (user) irCarrito(); else pedirCuenta(irCarrito);
   };
   const pasarAlCarrito = (lineas, { abrirCarrito } = {}) => {
     lineas.forEach((l) => agregar(l.producto, l.cantidad, l.variante));
-    if (abrirCarrito) setAbierto(true);
+    if (abrirCarrito) irCarrito();
   };
 
   const bajarA = (ref) => ref.current?.scrollIntoView({ behavior: "smooth" });
@@ -160,7 +159,7 @@ function Tienda() {
   const irInicio = () => irA("/");
   const enConfiguracion = ruta.vista === "configuracion";
   const enCarrito = ruta.vista === "carrito";
-  const irCarrito = () => { setAbierto(false); irA(RUTA_CARRITO); };
+  const irCarrito = () => irA(RUTA_CARRITO);
   const irContacto = () => (enConfiguracion || enCarrito ? irA("/", contacto) : bajarA(contacto));
   const irConfiguracion = () => irA(RUTA_CONFIGURACION);
   const enRegalos = ruta.vista === "regalos";
@@ -186,7 +185,7 @@ function Tienda() {
         onCuenta={() => pedirCuenta()}
         onConfiguracion={irConfiguracion}
         onCerrarSesion={salir}
-        onCarrito={() => setAbierto(true)}
+        onCarrito={irCarrito}
         onInicio={irInicio}
         menu={menu}
       />
@@ -254,7 +253,7 @@ function Tienda() {
           carrito={carritoEstado}
           estado={estado}
           sinCatalogo={productos.length === 0}
-          onPagar={() => setAbierto(true)}
+          checkout={checkout}
           onVerProducto={(p) => { verProducto(p); window.scrollTo(0, 0); }}
           onIrCatalogo={irCatalogo}
           onIrRegalos={irRegalos}
@@ -325,24 +324,6 @@ function Tienda() {
         </div>
         <p className="border-t border-slate-700 py-4 text-center text-xs">© {new Date().getFullYear()} PochaccaShop. Todos los derechos reservados.</p>
       </footer>
-
-      <CarritoDrawer
-        abierto={abierto}
-        onCerrar={() => setAbierto(false)}
-        items={items}
-        piezas={piezas}
-        subtotal={subtotal}
-        envio={envio}
-        total={total}
-        checkout={checkout}
-        setCarrito={setCarrito}
-        quitar={carritoEstado.eliminar}
-        seleccion={carritoEstado}
-        onVerCarrito={irCarrito}
-        irCatalogo={irCatalogo}
-        irRegalos={irRegalos}
-        avisar={setToast}
-      />
 
       {cuentaAbierta && <CuentaModal cerrar={cerrarCuenta} />}
       {politica && (

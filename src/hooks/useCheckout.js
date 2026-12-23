@@ -1,0 +1,196 @@
+// Estado y lógica del checkout (SPEI / Mercado Pago). Se llama desde App y no desde CarritoPage para que:
+//  - lo escrito sobreviva al cambiar de vista,
+//  - App pueda mostrar <AvisoPago> y reiniciar `pedidoCreado` cuando se agrega un producto.
+import { useState, useEffect } from "react";
+import { CLAVE_PEDIDOS, leer, guardar, CORREO_VALIDO } from "../config/tienda";
+import { supabase } from "../lib/supabase";
+import { DIRECCION_VACIA, validarEnvio } from "../lib/direccion";
+
+// Líneas enviadas a Mercado Pago: al volver con pago exitoso solo se quitan esas del carrito
+const CLAVE_COMPRA_MP = "pochacca-compra-mp"; // { folio, llaves }
+const sinLlaves = (carrito, llaves) => Object.fromEntries(Object.entries(carrito).filter(([k]) => !llaves.includes(k)));
+
+// Campos de la dirección de envío (mismos nombres que la tabla direcciones_envio y que valida el servidor)
+const ENVIO_VACIO = { nombre: "", telefono: "", ...DIRECCION_VACIA };
+const soloEnvio = (d) => Object.fromEntries(Object.keys(ENVIO_VACIO).map((k) => [k, String(d[k] ?? "").replace(/\s+/g, " ").trim()]));
+const COLUMNAS = `id, predeterminada, ${Object.keys(ENVIO_VACIO).join(", ")}`;
+
+export default function useCheckout({ user, perfil, getToken, items, setCarrito, recargar, pedirCuenta }) {
+  const [metodoPago, setMetodoPago] = useState(null); // null (sin elegir) | spei | mp
+  const [cliente, setCliente] = useState({ nombre: "", telefono: "", correo: "" });
+  const [enviando, setEnviando] = useState(false);
+  const [errorPedido, setErrorPedido] = useState("");
+  const [pedidoCreado, setPedidoCreado] = useState(null); // { folio, total, nombre } (solo SPEI)
+  const [avisoPago, setAvisoPago] = useState(null); // { tipo: exito|pendiente|fallo, folio } al volver de Mercado Pago
+  const [libreta, setLibreta] = useState({ dueno: null, lista: null, aviso: "" });
+  const [seleccion, setSeleccion] = useState(null); // null = predeterminada | id | "otra"
+  const [dir, setDir] = useState(ENVIO_VACIO); // captura manual
+  const [erroresEnvio, setErroresEnvio] = useState({});
+  const esMP = metodoPago === "mp";
+
+  // La libreta solo vale para la cuenta que la cargó; invitado = sin tarjetas
+  const guardadas = !user ? [] : libreta.dueno === user.id ? libreta.lista : null;
+  const elegida = seleccion === "otra" || !guardadas?.length ? null : guardadas.find((x) => x.id === seleccion) ?? guardadas[0];
+
+  // Si cambia o se cierra la sesión, no se conservan datos de envío de la cuenta anterior
+  useEffect(() => {
+    setSeleccion(null);
+    setDir((d) => (libreta.dueno && libreta.dueno !== user?.id ? ENVIO_VACIO : d));
+    setErroresEnvio({});
+  }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const cargarDirecciones = async () => {
+    if (!user || !supabase) return;
+    // RLS devuelve solo las direcciones de la sesión
+    const { data, error } = await supabase
+      .from("direcciones_envio")
+      .select(COLUMNAS)
+      .order("predeterminada", { ascending: false })
+      .order("creada_en", { ascending: false });
+    setLibreta({
+      dueno: user.id,
+      lista: data ?? [],
+      aviso: error ? "No pudimos cargar tus direcciones. Captura una para este pedido." : "",
+    });
+  };
+
+  // Con sesión iniciada, autocompleta nombre, teléfono y correo sin pisar lo que ya escribió la persona
+  useEffect(() => {
+    if (!user) return;
+    setCliente((c) => ({
+      nombre: c.nombre || perfil?.nombre || "",
+      telefono: c.telefono || String(perfil?.telefono ?? "").replace(/\D/g, "").slice(0, 10),
+      correo: c.correo || user.email || "",
+    }));
+  }, [user?.id, perfil?.nombre, perfil?.telefono]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Si nombre o teléfono siguen vacíos, se toman de la dirección guardada elegida
+  useEffect(() => {
+    if (!elegida) return;
+    setCliente((c) => ({
+      ...c,
+      nombre: c.nombre || elegida.nombre || "",
+      telefono: c.telefono || String(elegida.telefono ?? "").replace(/\D/g, "").slice(0, 10),
+    }));
+  }, [elegida?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Al volver de Mercado Pago: lee ?pago=...&folio=..., muestra el aviso y, si fue exitoso, vacía el carrito
+  useEffect(() => {
+    let params;
+    try { params = new URLSearchParams(window.location.search); } catch { return; }
+    const pago = params.get("pago");
+    if (!["exito", "pendiente", "fallo"].includes(pago)) return;
+    const folio = (params.get("folio") || "").toUpperCase();
+    setAvisoPago({ tipo: pago, folio: /^PS-[A-Z0-9]{5}$/.test(folio) ? folio : "" });
+    if (pago === "exito") {
+      const compra = leer(CLAVE_COMPRA_MP, null);
+      // Sin registro de la compra (otro navegador o versión anterior) se vacía todo, como antes
+      if (Array.isArray(compra?.llaves) && (!folio || compra.folio === folio)) setCarrito((c) => sinLlaves(c, compra.llaves));
+      else setCarrito({});
+      try { localStorage.removeItem(CLAVE_COMPRA_MP); } catch {}
+      setPedidoCreado(null);
+    }
+    // Limpia la URL para que al recargar no se repita el aviso
+    params.delete("pago");
+    params.delete("folio");
+    const resto = params.toString();
+    try { window.history.replaceState(null, "", window.location.pathname + (resto ? `?${resto}` : "") + window.location.hash); } catch {}
+    window.scrollTo({ top: 0 });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Si el cliente regresa con "Atrás" desde Mercado Pago, la página puede restaurarse con el botón bloqueado
+  useEffect(() => {
+    const restaurada = (e) => { if (e.persisted) setEnviando(false); };
+    window.addEventListener("pageshow", restaurada);
+    return () => window.removeEventListener("pageshow", restaurada);
+  }, []);
+
+  // Envía el pedido al servidor. El servidor ignora precios del cliente y calcula el total real.
+  // SPEI → /api/crear-pedido (muestra los datos de transferencia)
+  // Tarjeta / OXXO → /api/crear-pago (redirige al checkout de Mercado Pago)
+  const confirmarPedido = async () => {
+    if (enviando) return;
+    if (!user) return pedirCuenta(); // comprar requiere cuenta
+    if (!items.length) return setErrorPedido("Marca al menos un producto.");
+    if (!metodoPago) return setErrorPedido("Elige un método de pago.");
+    const nombre = cliente.nombre.replace(/\s+/g, " ").trim();
+    const telefono = cliente.telefono.replace(/\D/g, "");
+    const correo = cliente.correo.trim();
+    if (nombre.length < 3) return setErrorPedido("Escribe tu nombre completo.");
+    if (telefono.length !== 10) return setErrorPedido("El teléfono debe tener 10 dígitos.");
+    if (esMP && !CORREO_VALIDO.test(correo)) return setErrorPedido("Escribe un correo válido para tu pago con Mercado Pago.");
+    // En SPEI el correo es opcional, pero si lo escribe debe ser válido para poder enviarle los datos de transferencia
+    if (!esMP && correo && !CORREO_VALIDO.test(correo)) return setErrorPedido("El correo no es válido. Corrígelo o déjalo vacío.");
+
+    if (guardadas === null) return setErrorPedido("Espera a que carguen tus direcciones.");
+    const direccion = soloEnvio(elegida ?? dir);
+    const fallos = validarEnvio(direccion);
+    setErroresEnvio(fallos);
+    const primero = Object.keys(fallos)[0];
+    if (primero) {
+      if (elegida) return setErrorPedido("A esa dirección le faltan datos. Edítala en Mi cuenta o usa otra.");
+      document.getElementById(`envio-${primero}`)?.focus();
+      return setErrorPedido("Revisa los campos marcados de la dirección.");
+    }
+
+    const llaves = items.map((p) => p.llave); // solo lo marcado
+    setEnviando(true);
+    setErrorPedido("");
+    let redirigiendo = false;
+    try {
+      const token = await getToken();
+      if (!token) { pedirCuenta(); return; } // sesión vencida
+      const resp = await fetch(esMP ? "/api/crear-pago" : "/api/crear-pedido", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({
+          cliente_nombre: nombre,
+          cliente_telefono: telefono,
+          ...(esMP ? { cliente_correo: correo } : { metodo_pago: "spei", ...(correo ? { cliente_correo: correo } : {}) }),
+          direccion_envio: direccion,
+          items: items.map((p) => ({ producto_id: p.id, ...(p.variante_id ? { variante_id: p.variante_id } : {}), cantidad: p.cantidad })),
+        }),
+      });
+      const data = await resp.json().catch(() => null);
+      if (!resp.ok || !data?.ok) {
+        if (resp.status === 409) recargar(); // el inventario cambió: recarga existencias
+        throw new Error(data?.error || "No se pudo registrar tu pedido. Inténtalo de nuevo.");
+      }
+
+      if (esMP) {
+        if (typeof data.checkout_url !== "string" || !/^https:\/\//i.test(data.checkout_url)) {
+          throw new Error("No pudimos abrir Mercado Pago. Inténtalo de nuevo.");
+        }
+        // El carrito se conserva: lo comprado se quita al volver con ?pago=exito
+        guardar(CLAVE_COMPRA_MP, { folio: data.folio, llaves });
+        redirigiendo = true;
+        window.location.assign(data.checkout_url);
+        return;
+      }
+
+      const totalServidor = Number(data.total);
+      guardar(CLAVE_PEDIDOS, [...leer(CLAVE_PEDIDOS, []), { folio: data.folio, total: totalServidor, fecha: new Date().toLocaleDateString("es-MX") }]);
+      setPedidoCreado({ folio: data.folio, total: totalServidor, nombre });
+      setCarrito((c) => sinLlaves(c, llaves));
+      // La dirección capturada era solo para este pedido
+      setDir(ENVIO_VACIO);
+      setSeleccion(null);
+    } catch (e) {
+      setErrorPedido(e instanceof TypeError ? "No pudimos conectarnos. Revisa tu conexión e inténtalo de nuevo." : e.message);
+    } finally {
+      if (!redirigiendo) setEnviando(false); // al redirigir, el botón queda bloqueado para evitar pedidos dobles
+    }
+  };
+
+  return {
+    metodoPago, setMetodoPago, esMP,
+    cliente, setCliente,
+    enviando, errorPedido, setErrorPedido,
+    pedidoCreado, setPedidoCreado,
+    avisoPago, setAvisoPago,
+    confirmarPedido,
+    conSesion: Boolean(user),
+    guardadas, elegida, setSeleccion, dir, setDir, erroresEnvio, setErroresEnvio,
+    avisoDirecciones: user ? libreta.aviso : "", cargarDirecciones,
+  };
+}

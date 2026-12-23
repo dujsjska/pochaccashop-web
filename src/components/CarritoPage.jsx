@@ -1,8 +1,10 @@
+import { useEffect } from "react";
 import { Bookmark, Loader2, Share2, ShoppingBag, Trash2 } from "lucide-react";
 import { Foto } from "./CategoriasGrid";
 import { Cantidad } from "./VistaRapidaModal";
-import { BarraEnvio, CarritoVacio, TotalesPedido } from "./CarritoDrawer";
-import { alClicEnlace, rutaProducto, RUTA_CARRITO } from "../hooks/useRuta";
+import { BarraEnvio, CarritoVacio, TotalesPedido } from "./CarritoResumen";
+import PasosCheckout, { Paso, PedidoConfirmado } from "./Checkout";
+import { alClicEnlace, rutaProducto } from "../hooks/useRuta";
 import { calcularMayoreo } from "../utils/mayoreo";
 import { mxn, btn } from "../config/tienda";
 
@@ -81,16 +83,25 @@ function Precio({ linea }) {
  *  carrito     → retorno de useCarritoEstado()
  *  estado      → estado del catálogo (cargando | listo | error)
  *  sinCatalogo → true mientras no hay productos cargados
- *  onPagar()   → abre el checkout (drawer)
+ *  checkout    → retorno de useCheckout()
  *  onVerProducto(linea), onIrCatalogo(), onIrRegalos(), onReintentar(), avisar(texto)
  */
-export default function CarritoPage({ carrito, estado, sinCatalogo, onPagar, onVerProducto, onIrCatalogo, onIrRegalos, onReintentar, avisar }) {
+export default function CarritoPage({ carrito, estado, sinCatalogo, checkout, onVerProducto, onIrCatalogo, onIrRegalos, onReintentar, avisar }) {
   const {
     items, itemsSeleccionados, noDisponibles, lineasGuardadas,
     piezasSeleccionadas, subtotal, ahorro, envio, total,
     seleccionados, todosMarcados, alternarSeleccion, seleccionarTodos,
     cambiarCantidad, eliminar, guardarParaDespues, moverAlCarrito, eliminarGuardado,
   } = carrito;
+  const { enviando, errorPedido, pedidoCreado, setPedidoCreado, confirmarPedido, conSesion, metodoPago, esMP } = checkout;
+  const haySeleccion = itemsSeleccionados.length > 0;
+  const confirmacion = Boolean(pedidoCreado) && !haySeleccion;
+
+  useEffect(() => { if (confirmacion) window.scrollTo({ top: 0 }); }, [confirmacion]);
+
+  if (confirmacion) {
+    return <PedidoConfirmado pedido={pedidoCreado} avisar={avisar} seguir={() => { setPedidoCreado(null); onIrCatalogo(); }} />;
+  }
 
   if (sinCatalogo && estado === "cargando") {
     return <p className="flex items-center justify-center gap-2 py-24 text-slate-500"><Loader2 size={18} className="animate-spin" />Cargando tu carrito…</p>;
@@ -123,10 +134,9 @@ export default function CarritoPage({ carrito, estado, sinCatalogo, onPagar, onV
           <h1 id="titulo-carrito" className="text-2xl font-extrabold leading-tight sm:text-3xl">Tu carrito</h1>
           {hayLineas && <p className="mt-1 text-sm text-sky-200">{piezasSeleccionadas} {piezasSeleccionadas === 1 ? "pieza seleccionada" : "piezas seleccionadas"}</p>}
         </div>
-        <a href={RUTA_CARRITO} target="_blank" rel="noreferrer" className="rounded-full border border-white/30 px-3 py-1.5 text-xs font-bold transition hover:bg-white/10 focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60">Abrir en otra pestaña</a>
       </header>
 
-      <div className={`grid items-start gap-5 ${hayResumen ? "lg:grid-cols-[minmax(0,1fr)_22rem]" : ""}`}>
+      <div className={`grid items-start gap-5 ${hayResumen ? "lg:grid-cols-[minmax(0,1fr)_26rem]" : ""}`}>
         <section className={`${tarjeta} px-4 sm:px-6`} aria-labelledby="titulo-carrito">
           {!hayLineas && <CarritoVacio onCatalogo={onIrCatalogo} onRegalos={onIrRegalos} />}
 
@@ -142,6 +152,7 @@ export default function CarritoPage({ carrito, estado, sinCatalogo, onPagar, onV
             </div>
           )}
 
+          <fieldset disabled={enviando} className="min-w-0">
           <ul className="divide-y divide-slate-200">
             {items.map((p) => (
               <li key={p.llave} className="flex gap-3 py-5 sm:gap-4">
@@ -179,14 +190,29 @@ export default function CarritoPage({ carrito, estado, sinCatalogo, onPagar, onV
               </li>
             ))}
           </ul>
+          </fieldset>
         </section>
 
+        {/* Fijo solo mientras es corto; con el formulario abierto se desplaza con la página */}
         {hayResumen && (
-          <aside className={`${tarjeta} space-y-4 p-5 lg:sticky lg:top-44`} aria-label="Resumen del pedido">
-            <h2 className="text-lg font-extrabold text-[#0B1D3A]">Resumen</h2>
+          <aside className={`${tarjeta} space-y-4 p-5 ${haySeleccion && metodoPago ? "" : "lg:sticky lg:top-44"}`} aria-label="Resumen y pago">
+            <Paso n={1} titulo="Resumen" />
             <BarraEnvio subtotal={subtotal} envio={envio} />
             <TotalesPedido piezas={piezasSeleccionadas} subtotal={subtotal} ahorro={ahorro} envio={envio} total={total} />
-            <button type="button" className={`${btn} w-full`} disabled={!itemsSeleccionados.length} onClick={onPagar}>Proceder al pago</button>
+            {!haySeleccion ? (
+              <p className="text-sm text-slate-500">Marca al menos un producto para continuar.</p>
+            ) : (
+              <>
+                <PasosCheckout checkout={checkout} />
+                {errorPedido && <p role="alert" className="text-sm text-red-600">{errorPedido}</p>}
+                <button type="button" className={`${btn} w-full`} onClick={confirmarPedido} disabled={enviando || (conSesion && !metodoPago)} aria-busy={enviando}>
+                  {!conSesion ? "Inicia sesión para comprar"
+                    : !metodoPago ? "Elige un método de pago"
+                    : enviando ? (esMP ? "Redirigiendo a Mercado Pago..." : "Enviando pedido...")
+                    : (esMP ? `Pagar ${mxn(total)} con Mercado Pago` : `Confirmar pedido por ${mxn(total)}`)}
+                </button>
+              </>
+            )}
           </aside>
         )}
       </div>
