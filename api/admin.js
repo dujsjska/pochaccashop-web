@@ -3,6 +3,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { enviarCorreo, plantillaPagoConfirmado, correoDeUsuario, normalizarCorreo } from "./_correo.js";
+import { accionesImportar } from "./_importar.js";
 
 const BUCKET = "productos-fotos";
 const ESTADOS = ["pendiente", "pagado", "enviado", "entregado", "cancelado"];
@@ -400,6 +401,9 @@ const acciones = {
     return { publicUrl: data.publicUrl, ruta };
   },
 };
+
+// Carga masiva desde Excel (api/_importar.js)
+Object.assign(acciones, accionesImportar({ datos, fallo, slug }));
 
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");

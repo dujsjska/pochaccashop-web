@@ -1,5 +1,6 @@
 // src/Admin.jsx — Backoffice privado de PochaccaShop (ruta /admin)
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
+import ImportarProductos from "./components/ImportarProductos.jsx";
 
 const CLAVE = "pochacca-admin-pass";
 const ESTADOS = ["pendiente", "pagado", "enviado", "entregado", "cancelado"];
@@ -823,6 +824,7 @@ function ProductosTab({ api, avisar }) {
   const [q, setQ] = useState("");
   const [soloBajo, setSoloBajo] = useState(false);
   const [editando, setEditando] = useState(null); // null | {} (nuevo) | producto
+  const [importando, setImportando] = useState(false);
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -892,7 +894,8 @@ function ProductosTab({ api, avisar }) {
           Stock bajo ({bajos})
         </button>
         <button className={btnLinea} onClick={cargar} disabled={cargando}>{cargando ? "Cargando..." : "Actualizar"}</button>
-        <button className={`${btn} ml-auto`} onClick={() => setEditando({})}>+ Nuevo producto</button>
+        <button className={`${btnLinea} ml-auto`} onClick={() => setImportando(true)}>Importar .xlsx</button>
+        <button className={btn} onClick={() => setEditando({})}>+ Nuevo producto</button>
       </div>
 
       {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
@@ -924,6 +927,8 @@ function ProductosTab({ api, avisar }) {
           </article>
         ))}
       </div>
+
+      {importando && <ImportarProductos api={api} comprimir={comprimir} cerrar={() => setImportando(false)} alTerminar={cargar} />}
 
       {editando && (
         <ProductoModal key={editando.id || "nuevo"} producto={editando} categorias={categorias} api={api} cerrar={() => { setEditando(null); cargar(); }} alGuardar={(prod, esNuevo) => { alGuardar(prod, esNuevo); cargar(); }} />
