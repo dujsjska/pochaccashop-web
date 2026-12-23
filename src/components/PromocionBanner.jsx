@@ -103,7 +103,7 @@ export default function PromocionBanner({ titulo, subtitulo, totalProductos, vig
 
   return (
     // Las medidas en cqw conservan las proporciones del diseño en cualquier ancho
-    <div className="@container mb-6">
+    <div className="@container mx-auto mb-6 max-w-4xl">
       <header
         className="relative isolate flex min-h-64 flex-col justify-center overflow-hidden rounded-[28px] border border-white/15 px-6 py-8 text-white shadow-[inset_0_1px_0_rgba(255,255,255,.22),inset_0_0_32px_rgba(147,180,255,.12),0_16px_36px_-18px_rgba(11,29,58,.7)] sm:min-h-[42.9cqw] sm:rounded-[32px] sm:px-[5.75cqw] sm:py-[5cqw]"
         style={{ backgroundColor: BASE, backgroundImage: fondo }}
