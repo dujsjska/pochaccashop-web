@@ -64,15 +64,17 @@ export default function useCheckout({ user, perfil, getToken, items, setCarrito,
     }));
   }, [user?.id, perfil?.nombre, perfil?.telefono]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Si nombre o teléfono siguen vacíos, se toman de la dirección guardada elegida
+  // Si nombre o teléfono siguen vacíos, se toman de la dirección guardada elegida.
+  // Solo al llegar al paso de datos (hay método de pago): la libreta se carga antes que el perfil
+  // por el selector del header y no debe ganarle al nombre de la cuenta.
   useEffect(() => {
-    if (!elegida) return;
+    if (!elegida || !metodoPago) return;
     setCliente((c) => ({
       ...c,
       nombre: c.nombre || elegida.nombre || "",
       telefono: c.telefono || String(elegida.telefono ?? "").replace(/\D/g, "").slice(0, 10),
     }));
-  }, [elegida?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [elegida?.id, metodoPago]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Al volver de Mercado Pago: lee ?pago=...&folio=..., muestra el aviso y, si fue exitoso, vacía el carrito
   useEffect(() => {

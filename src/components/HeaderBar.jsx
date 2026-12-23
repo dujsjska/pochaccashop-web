@@ -88,8 +88,9 @@ const SvgBolsa = (
  *  onCarrito          → abre el carrito
  *  onInicio           → scroll al inicio al tocar el logo
  *  menu               → [[texto, accion], ...] para la barra secundaria
+ *  ubicacion          → selector "Enviar a …" que va en la franja bajo la barra azul
  */
-export default function HeaderBar({ user, perfil, piezas = 0, busqueda, setBusqueda, onBuscar, onCuenta, onConfiguracion, onCerrarSesion, onCarrito, onInicio, menu = [] }) {
+export default function HeaderBar({ user, perfil, piezas = 0, busqueda, setBusqueda, onBuscar, onCuenta, onConfiguracion, onCerrarSesion, onCarrito, onInicio, menu = [], ubicacion = null }) {
   const nombre = user ? (perfil?.nombre || user.email || "").split(/[\s@]/)[0] : "";
   const titulo = user ? `Hola, ${nombre || "de nuevo"}` : "Iniciar sesión";
   const textoPiezas = piezas > 99 ? "99+" : String(piezas);
@@ -250,16 +251,21 @@ export default function HeaderBar({ user, perfil, piezas = 0, busqueda, setBusqu
         </div>
       </div>
 
-      {/* ---- Navegación secundaria (misma lógica de antes) ---- */}
-      <nav aria-label="Principal" className="mx-auto mt-1 max-w-7xl">
-        <div className="flex justify-center gap-5 px-4 sm:gap-8">
-          {menu.map(([t, accion]) => (
-            <button key={t} type="button" onClick={accion} className="border-b-2 border-transparent py-1.5 text-xs font-bold uppercase tracking-wide text-slate-700 hover:border-blue-800 hover:text-blue-800">
-              {t}
-            </button>
-          ))}
-        </div>
-      </nav>
+      {/* ---- Franja: ubicación + navegación secundaria (en escritorio van en la misma línea) ---- */}
+      <div className="relative mx-auto mt-1 max-w-7xl">
+        {ubicacion && (
+          <div className="flex px-2 lg:absolute lg:inset-y-0 lg:left-2 lg:z-10 lg:max-w-[17rem] lg:items-center lg:px-0">{ubicacion}</div>
+        )}
+        <nav aria-label="Principal">
+          <div className="flex justify-center gap-5 px-4 sm:gap-8">
+            {menu.map(([t, accion]) => (
+              <button key={t} type="button" onClick={accion} className="border-b-2 border-transparent py-1.5 text-xs font-bold uppercase tracking-wide text-slate-700 hover:border-blue-800 hover:text-blue-800">
+                {t}
+              </button>
+            ))}
+          </div>
+        </nav>
+      </div>
     </header>
   );
 }

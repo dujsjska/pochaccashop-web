@@ -5,6 +5,7 @@ import { AuthProvider, useAuth } from "./context/AuthContext";
 import CuentaModal from "./components/CuentaModal";
 import ConfiguracionPage from "./components/ConfiguracionPage";
 import HeaderBar from "./components/HeaderBar";
+import SelectorUbicacion from "./components/SelectorUbicacion";
 import HeroCampanas from "./components/HeroCampanas";
 import CategoriasGrid from "./components/CategoriasGrid";
 import CatalogoSection from "./components/CatalogoSection";
@@ -188,6 +189,7 @@ function Tienda() {
         onCarrito={irCarrito}
         onInicio={irInicio}
         menu={menu}
+        ubicacion={<SelectorUbicacion checkout={checkout} usuarioId={user?.id} vista={ruta.vista} onEntrar={() => pedirCuenta()} />}
       />
 
       {checkout.avisoPago && <AvisoPago aviso={checkout.avisoPago} cerrar={() => checkout.setAvisoPago(null)} />}
