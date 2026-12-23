@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { ArrowLeft } from "lucide-react";
 import { CAMPANAS, maxDescuento, pasaPromo, textoVigencia, vigente } from "../PromocionesSection";
-import { Destello } from "./Kawaii";
+import PromocionBanner from "./PromocionBanner";
 import ProductoCard from "./ProductoCard";
 import { cantidadEnCarrito } from "../hooks/useProductos";
 import { alClicEnlace } from "../hooks/useRuta";
@@ -30,6 +30,9 @@ function Aviso({ texto, boton, onClick }) {
   );
 }
 
+// Acento del banner por campaña (las que no estén aquí usan "rosa")
+const ACENTOS = { ofertas: "rosa", desc20: "coral", completa: "menta", ultimas: "dorado" };
+
 // Subpágina de una campaña: /promocion/:slug
 export default function PromocionPage({ slug, productos, estado, carrito, onVolver, onInicio, onIrCatalogo, onReintentar, onVista, onAgregar }) {
   const campana = CAMPANAS.find((c) => c.slug === slug);
@@ -42,9 +45,6 @@ export default function PromocionPage({ slug, productos, estado, carrito, onVolv
     document.title = `${campana.titulo} | PochaccaShop`;
     return () => { document.title = previo; };
   }, [campana]);
-
-  const Icono = campana?.icono;
-  const claro = Boolean(campana?.claro);
 
   return (
     <main className="mx-auto max-w-7xl px-4 pb-10 pt-4">
@@ -63,22 +63,14 @@ export default function PromocionPage({ slug, productos, estado, carrito, onVolv
         <Aviso texto={campana ? "Esta promoción ya terminó." : "No encontramos esta promoción."} boton="Ver el catálogo" onClick={onIrCatalogo} />
       ) : (
         <>
-          <header className={`relative isolate mb-6 overflow-hidden rounded-[32px] border p-6 sm:p-10 ${campana.estilo} ${claro ? "border-amber-700/25" : "border-amber-300/40"}`}>
-            <span aria-hidden="true" className={`pointer-events-none absolute inset-0 -z-10 ${claro ? "bg-gradient-to-br from-white/55 via-transparent to-amber-600/20" : "bg-gradient-to-br from-white/15 via-transparent to-black/30"}`} />
-            <span aria-hidden="true" className={`pointer-events-none absolute -right-12 -top-12 -z-10 h-56 w-56 rounded-full blur-2xl ${claro ? "bg-white/50" : "bg-white/15"}`} />
-            <Destello size={16} color={claro ? "#FFFFFF" : "#FDE68A"} className="pocha-brillo absolute right-6 top-6" />
-            <Destello size={11} color={claro ? "#FFFFFF" : "#F9A8C9"} className="pocha-brillo absolute right-16 top-16" />
-
-            <span className={`grid h-11 w-11 place-items-center rounded-full ring-1 ${claro ? "bg-slate-900/10 ring-slate-900/15" : "bg-white/15 ring-white/35"}`}>
-              <Icono size={22} aria-hidden="true" />
-            </span>
-            <h1 className="pocha-marca mt-4 text-3xl font-extrabold leading-tight sm:text-4xl">{campana.titulo}</h1>
-            <p className={`mt-2 text-sm sm:text-base ${claro ? "text-slate-800" : "opacity-90"}`}>{campana.sub({ maxDesc: maxDescuento(productos), envioGratis: ENVIO_GRATIS })}</p>
-            <div className="mt-4 flex flex-wrap items-center gap-2 text-xs font-bold">
-              {estado === "listo" && <span className="rounded-full bg-white px-3 py-1.5 text-slate-900 shadow-sm">{lista.length} {lista.length === 1 ? "producto" : "productos"}</span>}
-              <span className={`rounded-full px-3 py-1.5 ring-1 ${claro ? "bg-slate-900/10 ring-slate-900/15" : "bg-white/15 ring-white/35"}`}>{textoVigencia(campana)}</span>
-            </div>
-          </header>
+          <PromocionBanner
+            titulo={campana.titulo}
+            subtitulo={campana.sub({ maxDesc: maxDescuento(productos), envioGratis: ENVIO_GRATIS })}
+            totalProductos={estado === "listo" ? lista.length : null}
+            vigencia={textoVigencia(campana)}
+            icono={campana.icono}
+            varianteColor={ACENTOS[campana.id]}
+          />
 
           {estado === "cargando" ? (
             <p role="status" className="animate-pulse py-16 text-center font-semibold text-blue-800">Cargando productos...</p>
