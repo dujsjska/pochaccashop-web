@@ -12,7 +12,8 @@ import CatalogoSection from "./components/CatalogoSection";
 import { Modal } from "./components/VistaRapidaModal";
 import ProductoDetallePage from "./components/ProductoDetallePage";
 import ListaRegalos from "./components/ListaRegalos";
-import useRuta, { rutaCategoria, rutaProducto, alClicEnlace, RUTA_CONFIGURACION, RUTA_REGALOS, RUTA_CARRITO } from "./hooks/useRuta";
+import PromocionPage from "./components/PromocionPage";
+import useRuta, { rutaCategoria, rutaProducto, alClicEnlace, rutaPromocion, RUTA_CONFIGURACION, RUTA_REGALOS, RUTA_CARRITO } from "./hooks/useRuta";
 import { AvisoPago } from "./components/CarritoResumen";
 import useCheckout from "./hooks/useCheckout";
 import useProductos, { cantidadEnCarrito, llaveCarrito } from "./hooks/useProductos";
@@ -48,7 +49,7 @@ function Tienda() {
   const [politica, setPolitica] = useState(null);
   const [promo, setPromo] = useState(null);
 
-  // Rutas internas: /, /categoria/:nombre, /producto/:id, /lista-regalos y /cuenta/configuracion
+  // Rutas internas: /, /categoria/:nombre, /producto/:id, /promocion/:slug, /carrito, /lista-regalos y /cuenta/configuracion
   const { ruta, navegar, volver } = useRuta();
   const destino = useRef(null); // sección a la que hay que bajar después de cambiar de vista
   const ultimaCategoria = useRef("Todos"); // el catálogo oculto conserva su filtro mientras se ve un producto
@@ -148,6 +149,7 @@ function Tienda() {
     setPromo(promo === id ? null : id);
     if (promo !== id) irCatalogo();
   };
+  const abrirCampana = (slug) => irA(rutaPromocion(slug));
   // Al buscar se quita el filtro de categoría/promo y se muestra el catálogo completo
   const cambiarBusqueda = (v) => {
     setBusqueda(v);
@@ -158,6 +160,7 @@ function Tienda() {
   const buscar = () => { if (busqueda.trim()) setPromo(null); irCatalogo(); };
   const limpiarFiltros = () => { setBusqueda(""); setPromo(null); if (categoria !== "Todos") irCatalogo(); };
   const irInicio = () => irA("/");
+  const enPromocion = ruta.vista === "promocion";
   const enConfiguracion = ruta.vista === "configuracion";
   const enCarrito = ruta.vista === "carrito";
   const irCarrito = () => irA(RUTA_CARRITO);
@@ -196,7 +199,7 @@ function Tienda() {
 
       <div hidden={ruta.vista !== "inicio"}>
         <HeroCampanas productos={productos} onElegir={elegirCategoria} onVer={irCatalogo} envioGratis={ENVIO_GRATIS} />
-        <PromocionesSection productos={productos} activa={promo} onElegir={elegirPromo} subtotal={subtotal} envioGratis={ENVIO_GRATIS} />
+        <PromocionesSection productos={productos} activa={promo} onElegir={elegirPromo} onAbrirCampana={abrirCampana} subtotal={subtotal} envioGratis={ENVIO_GRATIS} />
         <CategoriasGrid productos={productos} onElegir={elegirCategoria} />
       </div>
 
@@ -209,7 +212,7 @@ function Tienda() {
       )}
 
       {/* Se oculta (no se desmonta) para que "Atrás" regrese al mismo punto */}
-      <div hidden={ruta.vista === "producto" || enConfiguracion || enRegalos || enCarrito}>
+      <div hidden={ruta.vista === "producto" || enPromocion || enConfiguracion || enRegalos || enCarrito}>
         <CatalogoSection
           productos={productos}
           estado={estado}
@@ -243,6 +246,22 @@ function Tienda() {
           productos={productos}
           onVerProducto={(prod) => { verProducto(prod); window.scrollTo(0, 0); }}
           onTodos={irCatalogo}
+        />
+      )}
+
+      {enPromocion && (
+        <PromocionPage
+          key={ruta.valor}
+          slug={ruta.valor}
+          productos={productos}
+          estado={estado}
+          carrito={carrito}
+          onVolver={volver}
+          onInicio={irInicio}
+          onIrCatalogo={irCatalogo}
+          onReintentar={recargar}
+          onVista={verProducto}
+          onAgregar={agregar}
         />
       )}
 
