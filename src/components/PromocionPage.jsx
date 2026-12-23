@@ -30,9 +30,6 @@ function Aviso({ texto, boton, onClick }) {
   );
 }
 
-// Acento del banner por campaña (las que no estén aquí usan "rosa")
-const ACENTOS = { ofertas: "rosa", desc20: "coral", completa: "menta", ultimas: "dorado" };
-
 // Subpágina de una campaña: /promocion/:slug
 export default function PromocionPage({ slug, productos, estado, carrito, onVolver, onInicio, onIrCatalogo, onReintentar, onVista, onAgregar }) {
   const campana = CAMPANAS.find((c) => c.slug === slug);
@@ -64,12 +61,12 @@ export default function PromocionPage({ slug, productos, estado, carrito, onVolv
       ) : (
         <>
           <PromocionBanner
+            slug={campana.slug}
             titulo={campana.titulo}
             subtitulo={campana.sub({ maxDesc: maxDescuento(productos), envioGratis: ENVIO_GRATIS })}
             totalProductos={estado === "listo" ? lista.length : null}
             vigencia={textoVigencia(campana)}
             icono={campana.icono}
-            varianteColor={ACENTOS[campana.id]}
           />
 
           {estado === "cargando" ? (
