@@ -4,6 +4,7 @@ import { createClient } from "@supabase/supabase-js";
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
 import { enviarCorreo, plantillaPagoConfirmado, correoDeUsuario, normalizarCorreo } from "./_correo.js";
 import { accionesImportar } from "./_importar.js";
+import { CODIGO_VALIDO, normalizarCodigo } from "./_cupones.js";
 
 const BUCKET = "productos-fotos";
 const ESTADOS = ["pendiente", "pagado", "enviado", "entregado", "cancelado"];
@@ -100,6 +101,40 @@ async function resolverCategoria(sb, nombre) {
   return nueva.id;
 }
 
+// ── Cupones ──
+const vacio = (v) => v === null || v === undefined || String(v).trim() === "";
+
+// Valida solo los campos recibidos; vacío = sin mínimo / sin límite / sin fecha
+function camposCupon(c) {
+  const fila = {};
+  if (c.minimo_compra !== undefined) {
+    if (vacio(c.minimo_compra)) fila.minimo_compra = null;
+    else {
+      const n = num(c.minimo_compra);
+      if (!(n >= 0)) throw fallo(400, "La compra mínima no es válida.");
+      fila.minimo_compra = n || null;
+    }
+  }
+  if (c.limite_usos !== undefined) {
+    if (vacio(c.limite_usos)) fila.limite_usos = null;
+    else {
+      const n = Number(c.limite_usos);
+      if (!Number.isInteger(n) || n < 1) throw fallo(400, "La cantidad de usos debe ser un entero mayor a 0.");
+      fila.limite_usos = n;
+    }
+  }
+  if (c.fecha_expiracion !== undefined) {
+    if (vacio(c.fecha_expiracion)) fila.fecha_expiracion = null;
+    else {
+      const d = new Date(c.fecha_expiracion);
+      if (Number.isNaN(d.getTime())) throw fallo(400, "La fecha de vencimiento no es válida.");
+      fila.fecha_expiracion = d.toISOString();
+    }
+  }
+  if (c.activo !== undefined) fila.activo = c.activo === true;
+  return fila;
+}
+
 /**
 - Correo de "Pago confirmado" al cliente. Best effort: NUNCA lanza.
 - Si falta correo, partidas o falla Resend, solo se registra en consola; el estado y el stock ya quedaron guardados.
@@ -143,11 +178,13 @@ async function enviarCorreoPagoConfirmado(sb, pedido) {
     const totalPedido = pedido.total != null ? num(pedido.total) : 0;
     // Acota el subtotal al total del pedido para que redondeos nunca produzcan un envío negativo o un desglose que no cuadre
     const subtotalAcotado = totalPedido > 0 ? Math.min(subtotal, totalPedido) : subtotal;
-    const envio = pedido.envio != null ? Math.max(0, num(pedido.envio)) : totalPedido > 0 ? Math.max(0, totalPedido - subtotalAcotado) : 0;
-    const total = totalPedido > 0 ? totalPedido : subtotalAcotado + envio;
+    const descuento = num(pedido.descuento_mxn);
+    const subtotalReal = descuento > 0 ? subtotal : subtotalAcotado;
+    const envio = pedido.envio != null ? Math.max(0, num(pedido.envio)) : totalPedido > 0 ? Math.max(0, Math.round((totalPedido + descuento - subtotalReal) * 100) / 100) : 0;
+    const total = totalPedido > 0 ? totalPedido : subtotalReal - descuento + envio;
 
     const nombre = pedido.nombre ?? pedido.cliente_nombre ?? "";
-    const { subject, html, text } = plantillaPagoConfirmado({ folio, nombre, items, subtotal: subtotalAcotado, envio, total });
+    const { subject, html, text } = plantillaPagoConfirmado({ folio, nombre, items, subtotal: subtotalReal, envio, total, descuento, cupon: pedido.cupon_codigo });
 
     // 4) Envío con await (Vercel congela la función al responder) e idempotencia por folio
     const r = await enviarCorreo({ to: destino, subject, html, text, idempotencyKey: `pago-${folio}` });
@@ -381,6 +418,38 @@ const acciones = {
     }
     datos(await sb.from("resenas").delete().eq("id", b.id));
     return { eliminada: true };
+  },
+
+  async listar_cupones(sb) {
+    return { cupones: datos(await sb.from("cupones").select("*").order("created_at", { ascending: false })) || [] };
+  },
+
+  async crear_cupon(sb, b) {
+    const c = b.cupon || {};
+    const codigo = normalizarCodigo(c.codigo);
+    if (!CODIGO_VALIDO.test(codigo)) throw fallo(400, "El código debe tener de 3 a 30 letras, números, guion o guion bajo.");
+    if (!["porcentaje", "fijo"].includes(c.tipo)) throw fallo(400, "Tipo de descuento no válido.");
+    const valor = num(c.valor);
+    if (!(valor > 0)) throw fallo(400, "El valor del descuento debe ser mayor a 0.");
+    if (c.tipo === "porcentaje" && valor > 100) throw fallo(400, "El porcentaje no puede pasar de 100.");
+    const { data, error } = await sb.from("cupones").insert({ codigo, tipo: c.tipo, valor, ...camposCupon(c) }).select("*").single();
+    if (error?.code === "23505") throw fallo(409, "Ya existe un cupón con ese código.");
+    return { cupon: datos({ data, error }) };
+  },
+
+  async editar_cupon(sb, b) {
+    if (!idValido(b.id)) throw fallo(400, "Falta el id del cupón.");
+    const fila = camposCupon(b.cambios || {});
+    if (!Object.keys(fila).length) throw fallo(400, "No hay cambios que guardar.");
+    const cupon = datos(await sb.from("cupones").update(fila).eq("id", b.id).select("*").maybeSingle());
+    if (!cupon) throw fallo(404, "El cupón ya no existe.");
+    return { cupon };
+  },
+
+  async eliminar_cupon(sb, b) {
+    if (!idValido(b.id)) throw fallo(400, "Falta el id del cupón.");
+    datos(await sb.from("cupones").delete().eq("id", b.id));
+    return { eliminado: true };
   },
 
   async subir_imagen(sb, b) {

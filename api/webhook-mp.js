@@ -123,8 +123,10 @@ async function enviarCorreoPago(supabase, pedido, info) {
 
     const total = redondear(Number(pedido.total));
     const sumaItems = redondear(items.reduce((s, i) => s + i.precio_unitario * i.cantidad, 0));
-    const subtotal = items.length ? Math.min(sumaItems, total) : total;
-    const envio = Math.max(0, redondear(total - subtotal));
+    const descuento = Number(pedido.descuento_mxn) || 0;
+    const antesDeCupon = redondear(total + descuento);
+    const subtotal = items.length ? Math.min(sumaItems, antesDeCupon) : antesDeCupon;
+    const envio = Math.max(0, redondear(antesDeCupon - subtotal));
 
     const correo = plantillaPagoConfirmado({
       folio: pedido.folio,
@@ -132,6 +134,8 @@ async function enviarCorreoPago(supabase, pedido, info) {
       items,
       subtotal,
       envio,
+      descuento,
+      cupon: pedido.cupon_codigo,
       total,
     });
     const r = await enviarCorreo({
@@ -174,7 +178,7 @@ async function procesar(req) {
   // 2) Busca el pedido por folio (external_reference)
   const { data: pedido, error: errPedido } = await supabase
     .from("pedidos")
-    .select("id, folio, estado, total, metodo_pago, user_id, cliente_nombre")
+    .select("*")
     .eq("folio", info.folio)
     .maybeSingle();
   if (errPedido) throw errPedido;

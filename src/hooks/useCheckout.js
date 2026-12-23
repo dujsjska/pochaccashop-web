@@ -1,3 +1,4 @@
+// src/hooks/useCheckout.js
 // Estado y lógica del checkout (SPEI / Mercado Pago). Se llama desde App y no desde CarritoPage para que:
 //  - lo escrito sobreviva al cambiar de vista,
 //  - App pueda mostrar <AvisoPago> y reiniciar `pedidoCreado` cuando se agrega un producto.
@@ -27,6 +28,50 @@ export default function useCheckout({ user, perfil, getToken, items, setCarrito,
   const [dir, setDir] = useState(ENVIO_VACIO); // captura manual
   const [erroresEnvio, setErroresEnvio] = useState({});
   const esMP = metodoPago === "mp";
+
+  // ── Cupón: el monto se vuelve a consultar cada vez que cambia el subtotal marcado ──
+  const [codigoCupon, setCodigoCupon] = useState("");
+  const [intentoCupon, setIntentoCupon] = useState(0);
+  const [respuestaCupon, setRespuestaCupon] = useState(null); // { clave, valido, descuento, mensaje }
+  const subtotal = Math.round(items.reduce((s, p) => s + p.precio * p.cantidad, 0) * 100) / 100;
+  const claveCupon = `${codigoCupon}|${subtotal}|${intentoCupon}`;
+  const cuponVigente = codigoCupon && respuestaCupon?.clave === claveCupon ? respuestaCupon : null;
+  const cuponRevisando = Boolean(codigoCupon) && subtotal > 0 && !cuponVigente;
+  const descuento = cuponVigente?.valido ? cuponVigente.descuento : 0;
+
+  useEffect(() => {
+    if (!codigoCupon || subtotal <= 0) return undefined;
+    const control = new AbortController();
+    (async () => {
+      let r;
+      try {
+        const resp = await fetch("/api/validar-cupon", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ codigo: codigoCupon, subtotal }),
+          signal: control.signal,
+        });
+        const data = await resp.json().catch(() => null);
+        r = resp.ok && data?.ok
+          ? { valido: data.valido, descuento: Number(data.descuento) || 0, mensaje: data.mensaje }
+          : { valido: false, descuento: 0, mensaje: data?.error || "No pudimos validar el cupón." };
+      } catch {
+        if (control.signal.aborted) return;
+        r = { valido: false, descuento: 0, mensaje: "No pudimos validar el cupón. Revisa tu conexión." };
+      }
+      if (!control.signal.aborted) setRespuestaCupon({ clave: claveCupon, ...r });
+    })();
+    return () => control.abort();
+  }, [claveCupon]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const aplicarCupon = (texto) => {
+    const codigo = String(texto).toUpperCase().replace(/\s+/g, "");
+    if (!codigo) return;
+    setCodigoCupon(codigo);
+    setIntentoCupon((n) => n + 1);
+    setErrorPedido("");
+  };
+  const quitarCupon = () => { setCodigoCupon(""); setRespuestaCupon(null); setErrorPedido(""); };
 
   // La libreta solo vale para la cuenta que la cargó; invitado = sin tarjetas
   const guardadas = !user ? [] : libreta.dueno === user.id ? libreta.lista : null;
@@ -115,6 +160,8 @@ export default function useCheckout({ user, perfil, getToken, items, setCarrito,
     if (!user) return pedirCuenta(); // comprar requiere cuenta
     if (!items.length) return setErrorPedido("Marca al menos un producto.");
     if (!metodoPago) return setErrorPedido("Elige un método de pago.");
+    if (cuponRevisando) return setErrorPedido("Espera a que se valide tu cupón.");
+    if (codigoCupon && !cuponVigente?.valido) return setErrorPedido("Tu cupón no se puede usar. Quítalo o corrígelo para continuar.");
     const nombre = cliente.nombre.replace(/\s+/g, " ").trim();
     const telefono = cliente.telefono.replace(/\D/g, "");
     const correo = cliente.correo.trim();
@@ -150,12 +197,14 @@ export default function useCheckout({ user, perfil, getToken, items, setCarrito,
           cliente_telefono: telefono,
           ...(esMP ? { cliente_correo: correo } : { metodo_pago: "spei", ...(correo ? { cliente_correo: correo } : {}) }),
           direccion_envio: direccion,
+          ...(codigoCupon ? { cupon_codigo: codigoCupon } : {}),
           items: items.map((p) => ({ producto_id: p.id, ...(p.variante_id ? { variante_id: p.variante_id } : {}), cantidad: p.cantidad })),
         }),
       });
       const data = await resp.json().catch(() => null);
       if (!resp.ok || !data?.ok) {
         if (resp.status === 409) recargar(); // el inventario cambió: recarga existencias
+        if (resp.status === 422) setIntentoCupon((n) => n + 1); // el cupón cambió: se vuelve a consultar
         throw new Error(data?.error || "No se pudo registrar tu pedido. Inténtalo de nuevo.");
       }
 
@@ -174,6 +223,7 @@ export default function useCheckout({ user, perfil, getToken, items, setCarrito,
       guardar(CLAVE_PEDIDOS, [...leer(CLAVE_PEDIDOS, []), { folio: data.folio, total: totalServidor, fecha: new Date().toLocaleDateString("es-MX") }]);
       setPedidoCreado({ folio: data.folio, total: totalServidor, nombre });
       setCarrito((c) => sinLlaves(c, llaves));
+      quitarCupon();
       // La dirección capturada era solo para este pedido
       setDir(ENVIO_VACIO);
       setSeleccion(null);
@@ -191,6 +241,7 @@ export default function useCheckout({ user, perfil, getToken, items, setCarrito,
     pedidoCreado, setPedidoCreado,
     avisoPago, setAvisoPago,
     confirmarPedido,
+    codigoCupon, cuponVigente, cuponRevisando, descuento, aplicarCupon, quitarCupon,
     conSesion: Boolean(user),
     guardadas, elegida, setSeleccion, dir, setDir, erroresEnvio, setErroresEnvio,
     avisoDirecciones: user ? libreta.aviso : "", cargarDirecciones,

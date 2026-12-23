@@ -1,9 +1,11 @@
+// api/crear-pago.js
 import { createClient } from "@supabase/supabase-js";
 import { randomInt, randomUUID } from "node:crypto";
 import { usuarioDeLaPeticion } from "./_usuario.js";
 import { cargarVariantes, resolverLinea } from "./_variantes.js";
 import { validarDireccion, resumenEnvio } from "./_direccion.js";
 import { calcularMayoreo } from "../src/utils/mayoreo.js";
+import { consultarCupon, normalizarCodigo } from "./_cupones.js";
 
 const ENVIO_GRATIS = 1500;
 const COSTO_ENVIO = 99;
@@ -81,7 +83,10 @@ function validarEntrada(body) {
   }
   const items = [...acumulado.values()];
 
-  return { cliente_nombre, cliente_telefono, cliente_correo, direccion_envio, items };
+  // Solo se toma el código: el descuento lo calcula el servidor
+  const cupon_codigo = normalizarCodigo(d.cupon_codigo);
+
+  return { cliente_nombre, cliente_telefono, cliente_correo, direccion_envio, items, cupon_codigo };
 }
 
 function urlBase(req) {
@@ -126,7 +131,7 @@ export default async function handler(req, res) {
     const user_id = await usuarioDeLaPeticion(req, supabase);
     if (!user_id) throw new ErrorPedido(401, "Inicia sesión para completar tu compra.");
 
-    const { cliente_nombre, cliente_telefono, cliente_correo, direccion_envio, items } = validarEntrada(req.body);
+    const { cliente_nombre, cliente_telefono, cliente_correo, direccion_envio, items, cupon_codigo } = validarEntrada(req.body);
 
     const ids = [...new Set(items.map((i) => i.producto_id))];
     const { data: productos, error: errProductos } = await supabase
@@ -184,7 +189,14 @@ export default async function handler(req, res) {
     }
 
     const envioC = subtotalC >= ENVIO_GRATIS * 100 ? 0 : COSTO_ENVIO * 100;
-    const totalC = subtotalC + envioC;
+    let descuentoC = 0;
+    if (cupon_codigo) {
+      const cupon = await consultarCupon(supabase, cupon_codigo, subtotalC / 100);
+      if (!cupon.valido) throw new ErrorPedido(422, cupon.mensaje);
+      descuentoC = aCentavos(cupon.descuento);
+    }
+    // El envío gratis se decide con el subtotal antes del cupón
+    const totalC = subtotalC - descuentoC + envioC;
     const total = totalC / 100;
 
     let pedido = null;
@@ -200,10 +212,13 @@ export default async function handler(req, res) {
           total,
           user_id,
           direccion_envio,
+          ...(cupon_codigo ? { cupon_codigo, descuento_mxn: descuentoC / 100 } : {}),
         })
         .select("id, folio")
         .single();
       if (!error) { pedido = data; break; }
+      // El trigger de la base rechaza el pedido si el cupón se agotó justo ahora
+      if (error.message?.includes("CUPON_NO_DISPONIBLE")) throw new ErrorPedido(422, "Tu cupón se agotó o dejó de estar disponible. Quítalo o usa otro.");
       if (error.code !== "23505") throw error;
     }
     if (!pedido) throw new Error("No se pudo generar un folio único");
@@ -220,11 +235,18 @@ export default async function handler(req, res) {
     try { base = urlBase(req); } catch (e) { await revertirPedido(supabase, pedido.id); throw e; }
     const retorno = (estado) => `${base}/?pago=${estado}&folio=${encodeURIComponent(pedido.folio)}`;
 
-    const itemsMP = lineas.map((l) => ({
-      title: l._nombre.slice(0, 256),
-      quantity: l.cantidad,
-      unit_price: aMonto(l._precioC),
-    }));
+    // Con cupón se manda una sola línea ya descontada: así la suma cuadra al centavo con total_amount
+    const itemsMP = descuentoC > 0
+      ? [{
+          title: `Pedido ${pedido.folio} con cupón ${cupon_codigo}`.slice(0, 256),
+          quantity: 1,
+          unit_price: aMonto(subtotalC - descuentoC),
+        }]
+      : lineas.map((l) => ({
+          title: l._nombre.slice(0, 256),
+          quantity: l.cantidad,
+          unit_price: aMonto(l._precioC),
+        }));
     if (envioC > 0) itemsMP.push({ title: "Envío", quantity: 1, unit_price: aMonto(envioC) });
 
     const partes = cliente_nombre.split(" ");

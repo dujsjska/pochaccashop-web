@@ -178,12 +178,13 @@ function tablaProductos(items) {
     </tr>${filas}</table>`;
 }
 
-function tablaTotales({ subtotal, envio, total, etiquetaTotal }) {
+function tablaTotales({ subtotal, envio, total, etiquetaTotal, descuento, cupon }) {
   const fila = (a, b, fuerte) => `<tr>
       <td style="padding:5px 0;font-size:${fuerte ? 17 : 14}px;${fuerte ? `font-weight:800;color:${C.azul};` : ""}">${a}</td>
       <td align="right" style="padding:5px 0;font-size:${fuerte ? 17 : 14}px;${fuerte ? `font-weight:800;color:${C.azul};` : ""}">${b}</td></tr>`;
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin-top:12px;">
     ${fila("Subtotal", dinero(subtotal))}
+    ${Number(descuento) > 0 ? fila(`Descuento (${esc(cupon)})`, `-${dinero(descuento)}`) : ""}
     ${fila("Envío", Number(envio) > 0 ? dinero(envio) : "Gratis")}
     <tr><td colspan="2" style="border-top:2px solid ${C.dorado};font-size:0;line-height:0;padding-top:6px;">&nbsp;</td></tr>
     ${fila(esc(etiquetaTotal), dinero(total), true)}
@@ -213,7 +214,7 @@ function bloqueSPEI({ spei, folio, total }) {
     </td></tr></table>`;
 }
 
-function aTexto({ saludo, intro, folio, items, subtotal, envio, total, etiquetaTotal, extra }) {
+function aTexto({ saludo, intro, folio, items, subtotal, envio, total, etiquetaTotal, extra, descuento, cupon }) {
   const lineas = items.map((i) => `- ${i.nombre} x${i.cantidad}: ${dinero(i.precio_unitario * i.cantidad)}`);
   return [
     saludo,
@@ -226,6 +227,7 @@ function aTexto({ saludo, intro, folio, items, subtotal, envio, total, etiquetaT
     ...lineas,
     "",
     `Subtotal: ${dinero(subtotal)}`,
+    ...(Number(descuento) > 0 ? [`Descuento (${cupon}): -${dinero(descuento)}`] : []),
     `Envío: ${Number(envio) > 0 ? dinero(envio) : "Gratis"}`,
     `${etiquetaTotal}: ${dinero(total)}`,
     ...(extra ? ["", extra] : []),
@@ -237,7 +239,7 @@ function aTexto({ saludo, intro, folio, items, subtotal, envio, total, etiquetaT
 const primerNombre = (n) => texto(n).split(" ")[0] || "";
 
 /** Correo al registrar un pedido pagado por transferencia SPEI. Devuelve { subject, html, text }. */
-export function plantillaPedidoSPEI({ folio, nombre, items, subtotal, envio, total, spei }) {
+export function plantillaPedidoSPEI({ folio, nombre, items, subtotal, envio, total, spei, descuento, cupon }) {
   const hola = primerNombre(nombre) ? `¡Hola ${esc(primerNombre(nombre))}!` : "¡Hola!";
   const cuerpo = `
     <h1 class="h1" style="margin:0 0 8px;font-size:24px;color:${C.azul};">${hola} Recibimos tu pedido</h1>
@@ -246,7 +248,7 @@ export function plantillaPedidoSPEI({ folio, nombre, items, subtotal, envio, tot
     ${bloqueSPEI({ spei, folio, total })}
     <h2 style="margin:26px 0 0;font-size:16px;color:${C.azul};">Resumen de tu pedido</h2>
     ${tablaProductos(items)}
-    ${tablaTotales({ subtotal, envio, total, etiquetaTotal: "Total a transferir" })}`;
+    ${tablaTotales({ subtotal, envio, total, descuento, cupon, etiquetaTotal: "Total a transferir" })}`;
   const s = spei ?? {};
   const extra = [
     "Datos para tu transferencia SPEI:",
@@ -273,6 +275,8 @@ export function plantillaPedidoSPEI({ folio, nombre, items, subtotal, envio, tot
       subtotal,
       envio,
       total,
+      descuento,
+      cupon,
       etiquetaTotal: "Total a transferir",
       extra,
     }),
@@ -280,7 +284,7 @@ export function plantillaPedidoSPEI({ folio, nombre, items, subtotal, envio, tot
 }
 
 /** Correo al confirmarse el pago (Mercado Pago). Devuelve { subject, html, text }. */
-export function plantillaPagoConfirmado({ folio, nombre, items, subtotal, envio, total }) {
+export function plantillaPagoConfirmado({ folio, nombre, items, subtotal, envio, total, descuento, cupon }) {
   const hola = primerNombre(nombre) ? `¡Hola ${esc(primerNombre(nombre))}!` : "¡Hola!";
   const cuerpo = `
     <h1 class="h1" style="margin:0 0 8px;font-size:24px;color:${C.azul};">${hola} ¡Pago confirmado!</h1>
@@ -288,7 +292,7 @@ export function plantillaPagoConfirmado({ folio, nombre, items, subtotal, envio,
     ${bloqueFolio(folio)}
     <h2 style="margin:22px 0 0;font-size:16px;color:${C.azul};">Resumen de tu compra</h2>
     ${tablaProductos(items)}
-    ${tablaTotales({ subtotal, envio, total, etiquetaTotal: "Total pagado" })}`;
+    ${tablaTotales({ subtotal, envio, total, descuento, cupon, etiquetaTotal: "Total pagado" })}`;
   return {
     subject: `Pago confirmado — pedido ${folio}`,
     html: layout({
@@ -304,6 +308,8 @@ export function plantillaPagoConfirmado({ folio, nombre, items, subtotal, envio,
       subtotal,
       envio,
       total,
+      descuento,
+      cupon,
       etiquetaTotal: "Total pagado",
     }),
   };

@@ -1,6 +1,7 @@
 // src/Admin.jsx — Backoffice privado de PochaccaShop (ruta /admin)
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import ImportarProductos from "./components/ImportarProductos.jsx";
+import CuponesTab from "./components/CuponesTab.jsx";
 
 const CLAVE = "pochacca-admin-pass";
 const ESTADOS = ["pendiente", "pagado", "enviado", "entregado", "cancelado"];
@@ -136,7 +137,8 @@ function NotaImpresion({ p }) {
   if (!p) return null;
   const items = p.items || [];
   const suma = items.reduce((s, i) => s + i.precio_unitario * i.cantidad, 0);
-  const envio = Number(p.total) - suma;
+  const descuento = Number(p.descuento_mxn) || 0;
+  const envio = Number(p.total) + descuento - suma;
   const envioDir = leerEnvio(p);
   return (
     <div className="hidden bg-white p-2 text-black print:block" style={{ fontFamily: "Arial, Helvetica, sans-serif", fontSize: "12pt" }}>
@@ -191,6 +193,12 @@ function NotaImpresion({ p }) {
           ))}
         </tbody>
         <tfoot>
+          {descuento > 0 && (
+            <tr>
+              <td colSpan={3} className="pt-2 text-right">Descuento ({p.cupon_codigo})</td>
+              <td className="pt-2 text-right">−{mxn(descuento)}</td>
+            </tr>
+          )}
           {envio > 0.5 && (
             <tr>
               <td colSpan={3} className="pt-2 text-right">Envío</td>
@@ -328,6 +336,10 @@ function PedidosTab({ api, avisar, imprimir }) {
               ))}
               {(p.items || []).length === 0 && <li className="py-1.5 text-slate-400">Sin productos registrados</li>}
             </ul>
+
+            {Number(p.descuento_mxn) > 0 && (
+              <p className="text-sm font-semibold text-green-700">Cupón {p.cupon_codigo}: −{mxn(p.descuento_mxn)}</p>
+            )}
 
             <div className="flex flex-wrap items-center justify-between gap-3">
               <p className="text-xl font-extrabold">{mxn(p.total)}</p>
@@ -968,7 +980,7 @@ function Panel({ api, salir }) {
           </div>
           <nav className="border-t border-blue-800 bg-white">
             <div className="mx-auto flex max-w-6xl gap-6 overflow-x-auto whitespace-nowrap px-4">
-              {[["pedidos", "Pedidos"], ["productos", "Productos / Inventario"], ["resenas", "Reseñas"]].map(([id, t]) => (
+              {[["pedidos", "Pedidos"], ["productos", "Productos / Inventario"], ["resenas", "Reseñas"], ["cupones", "Cupones"]].map(([id, t]) => (
                 <button
                   key={id}
                   onClick={() => setTab(id)}
@@ -983,7 +995,7 @@ function Panel({ api, salir }) {
         </header>
 
         <main className="mx-auto max-w-6xl px-4 py-6">
-          {tab === "pedidos" ? <PedidosTab api={api} avisar={avisar} imprimir={(p) => setNota({ p, n: Date.now() })} /> : tab === "productos" ? <ProductosTab api={api} avisar={avisar} /> : <ResenasTab api={api} avisar={avisar} />}
+          {tab === "pedidos" ? <PedidosTab api={api} avisar={avisar} imprimir={(p) => setNota({ p, n: Date.now() })} /> : tab === "productos" ? <ProductosTab api={api} avisar={avisar} /> : tab === "cupones" ? <CuponesTab api={api} avisar={avisar} /> : <ResenasTab api={api} avisar={avisar} />}
         </main>
 
         <div aria-live="polite" className="pointer-events-none fixed bottom-4 left-4 right-4 z-[60] flex justify-center">

@@ -1,9 +1,11 @@
+// src/components/CarritoPage.jsx
 import { useEffect } from "react";
 import { Bookmark, Loader2, Share2, ShoppingBag, Trash2 } from "lucide-react";
 import { Foto } from "./CategoriasGrid";
 import { Cantidad } from "./VistaRapidaModal";
 import { BarraEnvio, CarritoVacio, TotalesPedido } from "./CarritoResumen";
 import PasosCheckout, { Paso, PedidoConfirmado } from "./Checkout";
+import CampoCupon from "./CampoCupon";
 import { alClicEnlace, rutaProducto } from "../hooks/useRuta";
 import { calcularMayoreo } from "../utils/mayoreo";
 import { mxn, btn } from "../config/tienda";
@@ -95,6 +97,8 @@ export default function CarritoPage({ carrito, estado, sinCatalogo, checkout, on
   } = carrito;
   const { enviando, errorPedido, pedidoCreado, setPedidoCreado, confirmarPedido, conSesion, metodoPago, esMP } = checkout;
   const haySeleccion = itemsSeleccionados.length > 0;
+  const { descuento, codigoCupon, cuponRevisando } = checkout;
+  const totalFinal = Math.round((total - descuento) * 100) / 100;
   const confirmacion = Boolean(pedidoCreado) && !haySeleccion;
 
   useEffect(() => { if (confirmacion) window.scrollTo({ top: 0 }); }, [confirmacion]);
@@ -198,17 +202,18 @@ export default function CarritoPage({ carrito, estado, sinCatalogo, checkout, on
           <aside className={`${tarjeta} space-y-4 p-5 ${haySeleccion && metodoPago ? "" : "lg:sticky lg:top-44"}`} aria-label="Resumen y pago">
             <Paso n={1} titulo="Resumen" />
             <BarraEnvio subtotal={subtotal} envio={envio} />
-            <TotalesPedido piezas={piezasSeleccionadas} subtotal={subtotal} ahorro={ahorro} envio={envio} total={total} />
+            <TotalesPedido piezas={piezasSeleccionadas} subtotal={subtotal} ahorro={ahorro} envio={envio} total={totalFinal} descuento={descuento} codigo={codigoCupon} />
+            {haySeleccion && <CampoCupon checkout={checkout} />}
             {!haySeleccion && <p className="text-sm text-slate-500">Marca al menos un producto para continuar.</p>}
             <PasosCheckout checkout={checkout} haySeleccion={haySeleccion} />
             {haySeleccion && (
               <>
                 {errorPedido && <p role="alert" className="text-sm text-red-600">{errorPedido}</p>}
-                <button type="button" className={`${btn} w-full`} onClick={confirmarPedido} disabled={enviando || (conSesion && !metodoPago)} aria-busy={enviando}>
+                <button type="button" className={`${btn} w-full`} onClick={confirmarPedido} disabled={enviando || (conSesion && (!metodoPago || cuponRevisando))} aria-busy={enviando}>
                   {!conSesion ? "Inicia sesión para comprar"
                     : !metodoPago ? "Elige un método de pago"
                     : enviando ? (esMP ? "Redirigiendo a Mercado Pago..." : "Enviando pedido...")
-                    : (esMP ? `Pagar ${mxn(total)} con Mercado Pago` : `Confirmar pedido por ${mxn(total)}`)}
+                    : (esMP ? `Pagar ${mxn(totalFinal)} con Mercado Pago` : `Confirmar pedido por ${mxn(totalFinal)}`)}
                 </button>
               </>
             )}

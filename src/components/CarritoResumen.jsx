@@ -1,3 +1,4 @@
+// src/components/CarritoResumen.jsx
 // Piezas visuales del carrito: barra de envío gratis, totales, carrito vacío y aviso de Mercado Pago.
 import { X, CheckCircle2, Truck, Clock, XCircle, ShoppingBag, Gift } from "lucide-react";
 import { ENVIO_GRATIS, mxn, btn } from "../config/tienda";
@@ -44,11 +45,12 @@ export function BarraEnvio({ subtotal, envio }) {
   );
 }
 
-export function TotalesPedido({ piezas, subtotal, ahorro, envio, total }) {
+export function TotalesPedido({ piezas, subtotal, ahorro, envio, total, descuento = 0, codigo = "" }) {
   return (
     <dl className="space-y-1.5 text-sm text-slate-600">
       <div className="flex justify-between gap-3"><dt>Subtotal ({piezas} {piezas === 1 ? "pieza" : "piezas"})</dt><dd className="font-semibold text-slate-900">{mxn(subtotal)}</dd></div>
       {ahorro > 0 && <div className="flex justify-between gap-3 font-semibold text-green-700"><dt>Ahorro por mayoreo (ya incluido)</dt><dd>{mxn(ahorro)}</dd></div>}
+      {descuento > 0 && <div className="flex justify-between gap-3 font-semibold text-green-700"><dt className="min-w-0 break-all">Descuento ({codigo})</dt><dd className="whitespace-nowrap">−{mxn(descuento)}</dd></div>}
       <div className="flex justify-between gap-3"><dt>Envío</dt><dd className="font-semibold text-slate-900">{!piezas ? "—" : envio ? mxn(envio) : "Gratis"}</dd></div>
       <div className="flex items-baseline justify-between gap-3 border-t border-slate-200 pt-2 text-[#0B1D3A]"><dt className="font-bold">Total</dt><dd className="text-2xl font-extrabold">{mxn(total)}</dd></div>
     </dl>
