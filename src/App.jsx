@@ -1,3 +1,4 @@
+// src/App.jsx
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
 import { Truck, CreditCard, PackageCheck, RefreshCw, CheckCircle2 } from "lucide-react";
 import PromocionesSection from "./PromocionesSection";
@@ -13,7 +14,8 @@ import { Modal } from "./components/VistaRapidaModal";
 import ProductoDetallePage from "./components/ProductoDetallePage";
 import ListaRegalos from "./components/ListaRegalos";
 import PromocionPage from "./components/PromocionPage";
-import useRuta, { rutaCategoria, rutaProducto, alClicEnlace, rutaPromocion, RUTA_CONFIGURACION, RUTA_REGALOS, RUTA_CARRITO } from "./hooks/useRuta";
+import MasVendidosPage from "./components/MasVendidosPage";
+import useRuta, { rutaCategoria, rutaProducto, alClicEnlace, rutaPromocion, RUTA_CONFIGURACION, RUTA_REGALOS, RUTA_CARRITO, RUTA_MAS_VENDIDOS, rutaMasVendidos } from "./hooks/useRuta";
 import { AvisoPago } from "./components/CarritoResumen";
 import useCheckout from "./hooks/useCheckout";
 import useProductos, { cantidadEnCarrito, llaveCarrito } from "./hooks/useProductos";
@@ -49,7 +51,7 @@ function Tienda() {
   const [politica, setPolitica] = useState(null);
   const [promo, setPromo] = useState(null);
 
-  // Rutas internas: /, /categoria/:nombre, /producto/:id, /promocion/:slug, /carrito, /lista-regalos y /cuenta/configuracion
+  // Rutas internas: /, /categoria/:nombre, /producto/:id, /promocion/:slug, /mas-vendidos[/:categoria], /carrito, /lista-regalos y /cuenta/configuracion
   const { ruta, navegar, volver } = useRuta();
   const destino = useRef(null); // sección a la que hay que bajar después de cambiar de vista
   const ultimaCategoria = useRef("Todos"); // el catálogo oculto conserva su filtro mientras se ve un producto
@@ -169,7 +171,9 @@ function Tienda() {
   const enRegalos = ruta.vista === "regalos";
   const irRegalos = () => irA(RUTA_REGALOS);
   const salir = async () => { await cerrarSesion(); if (enConfiguracion) irInicio(); };
-  const menu = [["Inicio", irInicio], ["Productos", irCatalogo], [regalos ? `Regalos (${regalos})` : "Regalos", irRegalos], ["Contacto", irContacto]];
+  const enMasVendidos = ruta.vista === "mas-vendidos";
+  const irMasVendidos = () => irA(RUTA_MAS_VENDIDOS);
+  const menu = [["Inicio", irInicio], ["Productos", irCatalogo], ["Más vendidos", irMasVendidos, enMasVendidos], [regalos ? `Regalos (${regalos})` : "Regalos", irRegalos], ["Contacto", irContacto]];
 
   return (
     <div className="min-h-screen text-slate-900" style={{ background: "#F8FAFC", fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif" }}>
@@ -212,7 +216,7 @@ function Tienda() {
       )}
 
       {/* Se oculta (no se desmonta) para que "Atrás" regrese al mismo punto */}
-      <div hidden={ruta.vista === "producto" || enPromocion || enConfiguracion || enRegalos || enCarrito}>
+      <div hidden={ruta.vista === "producto" || enPromocion || enConfiguracion || enRegalos || enCarrito || enMasVendidos}>
         <CatalogoSection
           productos={productos}
           estado={estado}
@@ -262,6 +266,18 @@ function Tienda() {
           onReintentar={recargar}
           onVista={verProducto}
           onAgregar={agregar}
+        />
+      )}
+
+      {enMasVendidos && (
+        <MasVendidosPage
+          productos={productos}
+          estado={estado}
+          categoria={ruta.valor}
+          onElegirCategoria={(c) => irA(rutaMasVendidos(c))}
+          onVerProducto={verProducto}
+          onInicio={irInicio}
+          onReintentar={recargar}
         />
       )}
 

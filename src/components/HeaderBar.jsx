@@ -1,3 +1,4 @@
+// src/components/HeaderBar.jsx
 import { useEffect, useRef, useState } from "react";
 import { Search, ChevronRight, Settings, LogOut } from "lucide-react";
 import { alClicEnlace } from "../hooks/useRuta";
@@ -87,7 +88,7 @@ const SvgBolsa = (
  *  onCerrarSesion     → cierra la sesión
  *  onCarrito          → abre el carrito
  *  onInicio           → scroll al inicio al tocar el logo
- *  menu               → [[texto, accion], ...] para la barra secundaria
+ *  menu               → [[texto, accion, activo?], ...] para la barra secundaria
  *  ubicacion          → selector "Enviar a …" que va en la franja bajo la barra azul
  */
 export default function HeaderBar({ user, perfil, piezas = 0, busqueda, setBusqueda, onBuscar, onCuenta, onConfiguracion, onCerrarSesion, onCarrito, onInicio, menu = [], ubicacion = null }) {
@@ -254,12 +255,12 @@ export default function HeaderBar({ user, perfil, piezas = 0, busqueda, setBusqu
       {/* ---- Franja: ubicación + navegación secundaria (en escritorio van en la misma línea) ---- */}
       <div className="relative mx-auto mt-1 max-w-7xl">
         {ubicacion && (
-          <div className="flex px-2 lg:absolute lg:inset-y-0 lg:left-2 lg:z-10 lg:max-w-[17rem] lg:items-center lg:px-0">{ubicacion}</div>
+          <div className="flex px-2 lg:absolute lg:inset-y-0 lg:left-2 lg:z-10 lg:max-w-[14rem] lg:items-center xl:max-w-[17rem] lg:px-0">{ubicacion}</div>
         )}
         <nav aria-label="Principal">
-          <div className="flex justify-center gap-5 px-4 sm:gap-8">
-            {menu.map(([t, accion]) => (
-              <button key={t} type="button" onClick={accion} className="border-b-2 border-transparent py-1.5 text-xs font-bold uppercase tracking-wide text-slate-700 hover:border-blue-800 hover:text-blue-800">
+          <div className="flex flex-wrap justify-center gap-x-4 px-2 sm:gap-x-8 sm:px-4">
+            {menu.map(([t, accion, activo]) => (
+              <button key={t} type="button" onClick={accion} aria-current={activo ? "page" : undefined} className={`whitespace-nowrap border-b-2 py-1.5 text-xs font-bold uppercase tracking-wide hover:border-blue-800 hover:text-blue-800 ${activo ? "border-blue-800 text-blue-800" : "border-transparent text-slate-700"}`}>
                 {t}
               </button>
             ))}

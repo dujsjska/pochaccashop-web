@@ -1,8 +1,11 @@
+// src/hooks/useRuta.js
 import { useCallback, useEffect, useState } from "react";
 
 export const RUTA_CONFIGURACION = "/cuenta/configuracion";
 export const RUTA_REGALOS = "/lista-regalos";
 export const RUTA_CARRITO = "/carrito";
+export const RUTA_MAS_VENDIDOS = "/mas-vendidos";
+export const rutaMasVendidos = (c) => (c ? `${RUTA_MAS_VENDIDOS}/${encodeURIComponent(c)}` : RUTA_MAS_VENDIDOS);
 export const rutaProducto = (id) => `/producto/${encodeURIComponent(id)}`;
 export const rutaPromocion = (slug) => `/promocion/${encodeURIComponent(slug)}`;
 export const rutaCategoria = (c) => (c === "Todos" ? "/" : `/categoria/${encodeURIComponent(c)}`);
@@ -19,6 +22,9 @@ function leerRuta() {
   if (vista === "cuenta" && valor === "configuracion") return { vista: "configuracion", valor: "" };
   if (vista === "lista-regalos") return { vista: "regalos", valor: "" };
   if (vista === "carrito") return { vista: "carrito", valor: "" };
+  if (vista === "mas-vendidos") {
+    try { return { vista, valor: decodeURIComponent(valor || "") }; } catch { return { vista, valor: "" }; }
+  }
   if ((vista === "producto" || vista === "categoria" || vista === "promocion") && valor) {
     try { return { vista, valor: decodeURIComponent(valor) }; } catch {}
   }
