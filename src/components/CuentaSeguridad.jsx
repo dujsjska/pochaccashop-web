@@ -1,8 +1,8 @@
+// src/components/CuentaSeguridad.jsx
 // Pestañas "Seguridad" y "Tarjetas" de Mi cuenta
 import { useEffect, useRef, useState } from "react";
 import { CreditCard, Loader2, Trash2 } from "lucide-react";
-import { useAuth, mensajeError } from "../context/AuthContext";
-import { supabase } from "../lib/supabase";
+import { useAuth } from "../context/AuthContext";
 
 const btn = "flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 py-3 font-bold text-slate-900 hover:bg-amber-300 focus:outline-none focus:ring-4 focus:ring-blue-300 disabled:bg-slate-200 disabled:text-slate-500";
 const campo = "mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-blue-600";
@@ -11,15 +11,18 @@ const Mensaje = ({ m }) => m ? <p role="status" className={`rounded-xl px-3 py-2
 const Girando = () => <Loader2 size={18} className="animate-spin" aria-label="Cargando" />;
 
 export function Seguridad() {
-  const { user } = useAuth();
+  const { user, cambiarPassword } = useAuth();
   const vacio = { actual: "", nueva: "", repetir: "" };
   const [f, setF] = useState(vacio);
   const [m, setM] = useState(null);
   const [ocupado, setOcupado] = useState(false);
-  const proveedores = user.identities?.map((i) => i.provider) ?? user.app_metadata?.providers ?? [user.app_metadata?.provider];
+  const proveedores = user.identities?.length
+    ? user.identities.map((i) => i.provider)
+    : user.app_metadata?.providers ?? [user.app_metadata?.provider];
 
-  if (proveedores.includes("google") && !proveedores.includes("email"))
-    return <p className={caja}>Tu cuenta está vinculada con Google. Gestiona tu contraseña desde tu cuenta de Google.</p>;
+  // Sin identidad de correo (p. ej. solo Google) no hay contraseña actual que pedir
+  if (!proveedores.includes("email"))
+    return <p className={caja}>Entras a tu cuenta con Google, así que aquí no necesitas contraseña. Puedes administrarla desde tu cuenta de Google.</p>;
 
   const fallo = (texto) => { setM({ texto }); setOcupado(false); };
   const enviar = async (e) => {
@@ -29,16 +32,14 @@ export function Seguridad() {
     if (f.nueva.length < 8) return fallo("La nueva contraseña debe tener al menos 8 caracteres.");
     if (f.nueva !== f.repetir) return fallo("Las contraseñas nuevas no coinciden.");
     setOcupado(true); setM(null);
-    const auth = await supabase.auth.signInWithPassword({ email: user.email, password: f.actual });
-    if (auth.error) return fallo(/invalid login/i.test(auth.error.message) ? "La contraseña actual es incorrecta." : mensajeError(auth.error));
-    const { error } = await supabase.auth.updateUser({ password: f.nueva });
-    if (error) return fallo(mensajeError(error));
+    const r = await cambiarPassword({ actual: f.actual, nueva: f.nueva });
+    if (r.error) return fallo(r.error);
     setF(vacio); setM({ ok: true, texto: "Contraseña actualizada." }); setOcupado(false);
   };
 
   return (
     <form onSubmit={enviar} className="space-y-3" noValidate>
-      {[["actual", "Contraseña actual"], ["nueva", "Nueva contraseña"], ["repetir", "Repite la nueva contraseña"]].map(([k, t]) => (
+      {[["actual", "Contraseña actual"], ["nueva", "Nueva contraseña (mínimo 8 caracteres)"], ["repetir", "Confirmar nueva contraseña"]].map(([k, t]) => (
         <label key={k} className="block text-sm font-semibold">{t}
           <input type="password" className={campo} autoComplete={k === "actual" ? "current-password" : "new-password"} value={f[k]} onChange={(e) => { setF({ ...f, [k]: e.target.value }); setM(null); }} />
         </label>

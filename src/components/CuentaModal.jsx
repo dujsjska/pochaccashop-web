@@ -69,10 +69,52 @@ function IconoGoogle() {
   );
 }
 
+// ---------- ¿Olvidaste tu contraseña? ----------
+function Recuperar({ correoInicial, volver }) {
+  const { pedirRestablecimiento } = useAuth();
+  const [correo, setCorreo] = useState(correoInicial);
+  const [error, setError] = useState("");
+  const [enviado, setEnviado] = useState(false);
+  const [enviando, setEnviando] = useState(false);
+
+  const enviar = async (e) => {
+    e.preventDefault();
+    if (enviando) return;
+    const limpio = correo.trim().toLowerCase();
+    if (!CORREO_VALIDO.test(limpio)) return setError("Escribe un correo válido.");
+    setEnviando(true); setError("");
+    const r = await pedirRestablecimiento(limpio);
+    if (r.error) setError(r.error);
+    else setEnviado(true);
+    setEnviando(false);
+  };
+
+  return (
+    <div className="space-y-4">
+      {enviado ? (
+        <Aviso tipo="ok">Si el correo está registrado, recibirás un enlace para restablecer tu contraseña.</Aviso>
+      ) : (
+        <form onSubmit={enviar} className="space-y-3" noValidate>
+          <p className="text-sm text-slate-600">Escribe tu correo y te enviaremos un enlace para crear una contraseña nueva.</p>
+          <CampoIcono icono={Mail} type="email" placeholder="Correo electrónico" aria-label="Correo electrónico" autoComplete="email"
+            value={correo} onChange={(e) => { setCorreo(e.target.value); setError(""); }} />
+          <Aviso>{error}</Aviso>
+          <button type="submit" disabled={enviando} className={`${btn} flex w-full items-center justify-center gap-2 py-3.5 text-lg`}>
+            {enviando && <Loader2 size={18} className="animate-spin" />}Enviar enlace
+          </button>
+        </form>
+      )}
+      <button type="button" onClick={() => volver(correo)} className="block w-full text-sm font-bold text-blue-800 hover:underline">
+        Volver a iniciar sesión
+      </button>
+    </div>
+  );
+}
+
 // ---------- Acceso (login / registro / Google) ----------
 function Acceso() {
   const { iniciarSesion, registrar, iniciarConGoogle } = useAuth();
-  const [modo, setModo] = useState("entrar"); // entrar | registro
+  const [modo, setModo] = useState("entrar"); // entrar | registro | recuperar
   const [f, setF] = useState({ nombre: "", telefono: "", correo: "", password: "" });
   const [verClave, setVerClave] = useState(false);
   const [error, setError] = useState("");
@@ -136,6 +178,10 @@ function Acceso() {
     </button>
   );
 
+  if (modo === "recuperar") {
+    return <Recuperar correoInicial={f.correo} volver={(correo) => { setF({ ...f, correo, password: "" }); setModo("entrar"); }} />;
+  }
+
   return (
     <div className="space-y-4">
       <PestanasPildora valor={modo} cambiar={(m) => { setModo(m); setError(""); setOk(""); }} opciones={[["entrar", "Iniciar sesión"], ["registro", "Crear cuenta"]]} />
@@ -150,6 +196,14 @@ function Acceso() {
         <CampoIcono icono={Mail} type="email" placeholder="Correo electrónico" aria-label="Correo electrónico" autoComplete="email" value={f.correo} onChange={cambiar("correo")} />
         <CampoIcono icono={Lock} type={verClave ? "text" : "password"} placeholder={modo === "registro" ? "Contraseña (mínimo 8 caracteres)" : "Contraseña"} aria-label="Contraseña"
           autoComplete={modo === "registro" ? "new-password" : "current-password"} value={f.password} onChange={cambiar("password")} derecha={ojo} />
+        {modo === "entrar" && (
+          <div className="text-right">
+            <button type="button" disabled={ocupado} onClick={() => { setModo("recuperar"); setError(""); setOk(""); }}
+              className="text-sm font-bold text-blue-800 hover:underline focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-300">
+              ¿Olvidaste tu contraseña?
+            </button>
+          </div>
+        )}
         <Aviso tipo="ok">{ok}</Aviso>
         <Aviso>{error}</Aviso>
         <button type="submit" disabled={ocupado} className={`${btn} flex w-full items-center justify-center gap-2 py-3.5 text-lg`}>

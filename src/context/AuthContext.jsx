@@ -8,8 +8,26 @@ const AuthContext = createContext(null);
 
 const CAMPOS_PERFIL = "id, nombre, telefono, direccion";
 
+export const RUTA_RESTABLECER = "/restablecer-password";
+const CLAVE_RECUPERACION = "pochacca:recuperacion"; // id del usuario que entró con un enlace de recuperación
+
+// Se lee al cargar, antes de que Supabase limpie el hash de la URL
+const hashInicial = new URLSearchParams(window.location.hash.slice(1));
+const llegoPorRecuperacion = hashInicial.get("type") === "recovery";
+const enlaceInvalido = Boolean(hashInicial.get("error_code") || hashInicial.get("error"));
+
+const leerRecuperacion = () => { try { return sessionStorage.getItem(CLAVE_RECUPERACION); } catch { return null; } };
+const guardarRecuperacion = (id) => {
+  try {
+    if (id) sessionStorage.setItem(CLAVE_RECUPERACION, id);
+    else sessionStorage.removeItem(CLAVE_RECUPERACION);
+  } catch {}
+};
+
 // Traduce los errores más comunes de Supabase Auth a español
 const MENSAJES = [
+  [/same_password|should be different/i, "La nueva contraseña debe ser distinta de la actual."],
+  [/session.*(missing|not found|expired)|session_not_found/i, "Tu sesión expiró. Vuelve a intentarlo."],
   [/invalid login credentials/i, "Correo o contraseña incorrectos."],
   [/email not confirmed/i, "Aún no confirmas tu correo. Revisa tu bandeja de entrada (y la carpeta de spam)."],
   [/already registered|already been registered|user_already_exists/i, "Ya existe una cuenta con ese correo. Inicia sesión."],
@@ -32,18 +50,36 @@ export function AuthProvider({ children }) {
   const [session, setSession] = useState(null);
   const [perfil, setPerfil] = useState(null);
   const [cargando, setCargando] = useState(Boolean(supabase));
+  const [idRecuperacion, setIdRecuperacion] = useState(leerRecuperacion);
+  const [verificandoEnlace, setVerificandoEnlace] = useState(Boolean(supabase) && llegoPorRecuperacion);
   const user = session?.user ?? null;
   const userId = user?.id ?? null;
+  const recuperando = Boolean(userId) && idRecuperacion === userId;
 
   // Mantiene la sesión sincronizada (login, logout, refresco de token, otras pestañas).
   // El callback es síncrono a propósito: no se hacen llamadas a Supabase dentro de él.
   useEffect(() => {
     if (!supabase) return undefined;
-    const { data } = supabase.auth.onAuthStateChange((_evento, nueva) => {
+    let espera;
+    const { data } = supabase.auth.onAuthStateChange((evento, nueva) => {
       setSession(nueva);
       setCargando(false);
+      // Solo la pestaña que abrió el enlace entra en modo recuperación (Supabase avisa a todas)
+      if (evento === "PASSWORD_RECOVERY" && llegoPorRecuperacion && nueva) {
+        guardarRecuperacion(nueva.user.id);
+        setIdRecuperacion(nueva.user.id);
+        setVerificandoEnlace(false);
+        // Si el enlace cayó en otra ruta (p. ej. la Site URL), se lleva a la pantalla correcta
+        if (window.location.pathname !== RUTA_RESTABLECER) window.location.replace(RUTA_RESTABLECER);
+      } else if (evento === "SIGNED_OUT") {
+        guardarRecuperacion(null);
+        setIdRecuperacion(null);
+      }
+      // PASSWORD_RECOVERY puede llegar justo después del primer evento: se espera un momento
+      clearTimeout(espera);
+      espera = setTimeout(() => setVerificandoEnlace(false), 1000);
     });
-    return () => data.subscription.unsubscribe();
+    return () => { clearTimeout(espera); data.subscription.unsubscribe(); };
   }, []);
 
   // Carga el perfil cuando cambia el usuario (no se recarga en cada refresco de token)
@@ -105,6 +141,39 @@ export function AuthProvider({ children }) {
     await supabase.auth.signOut();
   }, []);
 
+  // Cambio con sesión iniciada: primero se comprueba la contraseña actual
+  const cambiarPassword = useCallback(async ({ actual, nueva }) => {
+    if (!supabase || !user?.email) return { error: "Inicia sesión para cambiar tu contraseña." };
+    const auth = await supabase.auth.signInWithPassword({ email: user.email, password: actual });
+    if (auth.error) {
+      return { error: /invalid login/i.test(auth.error.message) ? "La contraseña actual es incorrecta." : mensajeError(auth.error) };
+    }
+    const { error } = await supabase.auth.updateUser({ password: nueva });
+    return error ? { error: mensajeError(error) } : {};
+  }, [user?.email]);
+
+  // No revela si el correo existe: solo se reporta la falta de conexión
+  const pedirRestablecimiento = useCallback(async (correo) => {
+    if (!supabase) return { error: "La tienda no está configurada." };
+    try {
+      const { error } = await supabase.auth.resetPasswordForEmail(correo, {
+        redirectTo: window.location.origin + RUTA_RESTABLECER,
+      });
+      return error?.status === 0 ? { error: mensajeError(error) } : {};
+    } catch (e) {
+      return { error: mensajeError(e) };
+    }
+  }, []);
+
+  // Solo para quien llegó con un enlace de recuperación válido
+  const restablecerPassword = useCallback(async (password) => {
+    if (!supabase || !recuperando) return { error: "El enlace ya no es válido. Solicita uno nuevo." };
+    const { error } = await supabase.auth.updateUser({ password });
+    if (error) return { error: mensajeError(error) };
+    guardarRecuperacion(null); // el estado se limpia al recargar en la siguiente pantalla
+    return {};
+  }, [recuperando]);
+
   const actualizarPerfil = useCallback(async ({ nombre, telefono, direccion }) => {
     if (!supabase || !userId) return { error: "Inicia sesión para guardar tus datos." };
     const { data, error } = await supabase
@@ -127,8 +196,12 @@ export function AuthProvider({ children }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, perfil, cargando, registrar, iniciarSesion, iniciarConGoogle, cerrarSesion, actualizarPerfil, getToken }),
-    [user, perfil, cargando, registrar, iniciarSesion, iniciarConGoogle, cerrarSesion, actualizarPerfil, getToken],
+    () => ({
+      user, perfil, cargando, registrar, iniciarSesion, iniciarConGoogle, cerrarSesion, actualizarPerfil, getToken,
+      recuperando, verificandoEnlace, enlaceInvalido, cambiarPassword, pedirRestablecimiento, restablecerPassword,
+    }),
+    [user, perfil, cargando, registrar, iniciarSesion, iniciarConGoogle, cerrarSesion, actualizarPerfil, getToken,
+      recuperando, verificandoEnlace, cambiarPassword, pedirRestablecimiento, restablecerPassword],
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
