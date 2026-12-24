@@ -14,13 +14,13 @@ import Carruseles from "./Carruseles";
 import useListaRegalos from "../hooks/useListaRegalos";
 import AsistenteModal from "./AsistenteModal";
 import Estrellas from "./Estrellas";
-import { SelectorFotos, FotosResena, subirFotos, borrarFotos } from "./ResenaFotos";
+import { SelectorFotos, subirFotos, borrarFotos } from "./ResenaFotos";
+import ResenasLista from "./ResenasLista";
 
 const enlace = "rounded hover:text-blue-900 hover:underline focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60";
 const foco = "focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60";
 const boton = `rounded-full px-6 py-3 font-extrabold ${foco} disabled:cursor-not-allowed disabled:opacity-50`;
 const tarjeta = "rounded-[28px] border border-slate-200 bg-white p-5 sm:p-8";
-const fecha = (iso) => new Date(iso).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" });
 
 // Tabla de escalones. Solo muestra los que bajan el precio de referencia.
 // `cantidad` = piezas que tendría la línea (carrito + selección); 0 si aún falta elegir opción.
@@ -427,23 +427,13 @@ export default function ProductoDetallePage({ p, sinCatalogo, carrito, agregar, 
             )}
           </div>
 
-          <div aria-live="polite">
-            {estado === "cargando" && <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 size={18} className="animate-spin" />Cargando opiniones…</p>}
-            {estado === "error" && <p className="text-sm text-slate-600">No pudimos cargar las opiniones. <button onClick={cargar} className="font-bold text-blue-800 underline">Reintentar</button></p>}
-            {estado === "listo" && !total && <p className="text-slate-600">Aún no hay opiniones. Sé la primera persona en opinar.</p>}
-            <ul className="divide-y divide-pink-100">
-              {lista.map((r) => (
-                <li key={r.id} className="py-4 first:pt-0">
-                  <div className="flex flex-wrap items-center gap-x-3">
-                    <Estrellas valor={r.estrellas} />
-                    <b className="text-sm text-[#0B1D3A]">{r.autor_nombre}</b>
-                    <time dateTime={r.created_at} className="text-xs text-slate-500">{fecha(r.created_at)}</time>
-                  </div>
-                  {r.comentario?.trim() && <p className="mt-1 whitespace-pre-line break-words text-slate-700">{r.comentario}</p>}
-                  <FotosResena urls={r.imagenes} />
-                </li>
-              ))}
-            </ul>
+          <div className="min-w-0">
+            <div aria-live="polite">
+              {estado === "cargando" && <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 size={18} className="animate-spin" />Cargando opiniones…</p>}
+              {estado === "error" && <p className="text-sm text-slate-600">No pudimos cargar las opiniones. <button onClick={cargar} className="font-bold text-blue-800 underline">Reintentar</button></p>}
+              {estado === "listo" && !total && <p className="text-slate-600">Aún no hay opiniones. Sé la primera persona en opinar.</p>}
+            </div>
+            <ResenasLista key={p.id} resenas={lista} />
           </div>
         </div>
       </section>
