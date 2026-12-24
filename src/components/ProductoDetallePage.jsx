@@ -104,8 +104,7 @@ function FormResena({ productoId, userId, mia, recargar }) {
 
   const publicar = async (e) => {
     e.preventDefault();
-    if (!estrellas) return setAviso("Elige de 1 a 5 estrellas.");
-    if (texto.trim().length < 3) return setAviso("Escribe tu opinión (mínimo 3 caracteres).");
+    if (!estrellas) return setAviso("Elige de 1 a 5 estrellas."); // lo único obligatorio
     setEnviando(true);
     let nuevas;
     try {
@@ -126,7 +125,7 @@ function FormResena({ productoId, userId, mia, recargar }) {
     }
     setEnviando(false);
     if (error) return setAviso("No pudimos publicar tu opinión. Inténtalo de nuevo.");
-    setAviso("Opinión publicada.");
+    setAviso(texto.trim() ? "Opinión publicada." : "Calificación publicada.");
     recargar();
   };
 
@@ -149,11 +148,17 @@ function FormResena({ productoId, userId, mia, recargar }) {
           </button>
         ))}
       </div>
-      <textarea value={texto} onChange={(e) => { setTexto(e.target.value); setAviso(""); }} rows={3} maxLength={1000} aria-label="Tu comentario" placeholder="¿Qué te pareció el producto?" className={`w-full rounded-xl border border-slate-300 bg-white p-3 text-sm ${foco}`} />
-      <SelectorFotos fotos={fotos} setFotos={setFotos} avisar={setAviso} ocupado={procesando || enviando} setOcupado={setProcesando} />
+      <label className="block text-sm font-semibold text-[#0B1D3A]">
+        Tu comentario <span className="font-normal text-slate-500">(opcional)</span>
+        <textarea value={texto} onChange={(e) => { setTexto(e.target.value); setAviso(""); }} rows={3} maxLength={1000} placeholder="¿Qué te pareció el producto?" className={`mt-1 w-full rounded-xl border border-slate-300 bg-white p-3 text-sm font-normal text-slate-900 ${foco}`} />
+      </label>
+      <div>
+        <p className="mb-1 text-sm font-semibold text-[#0B1D3A]">Fotos <span className="font-normal text-slate-500">(opcional, máx. 3)</span></p>
+        <SelectorFotos fotos={fotos} setFotos={setFotos} avisar={setAviso} ocupado={procesando || enviando} setOcupado={setProcesando} />
+      </div>
       {aviso && <p role="status" className="text-sm text-slate-700">{aviso}</p>}
       <div className="flex flex-wrap items-center gap-3">
-        <button type="submit" disabled={enviando || procesando} className={`${boton} bg-[#0B1D3A] text-white`}>{enviando ? "Guardando…" : mia ? "Guardar cambios" : "Publicar"}</button>
+        <button type="submit" disabled={!estrellas || enviando || procesando} className={`${boton} bg-[#0B1D3A] text-white`}>{enviando ? "Guardando…" : mia ? "Guardar cambios" : "Publicar"}</button>
         {mia && <button type="button" onClick={borrar} disabled={enviando} className={`text-sm font-semibold text-red-700 underline ${foco}`}>Eliminar</button>}
       </div>
     </form>
@@ -434,7 +439,7 @@ export default function ProductoDetallePage({ p, sinCatalogo, carrito, agregar, 
                     <b className="text-sm text-[#0B1D3A]">{r.autor_nombre}</b>
                     <time dateTime={r.created_at} className="text-xs text-slate-500">{fecha(r.created_at)}</time>
                   </div>
-                  <p className="mt-1 whitespace-pre-line break-words text-slate-700">{r.comentario}</p>
+                  {r.comentario?.trim() && <p className="mt-1 whitespace-pre-line break-words text-slate-700">{r.comentario}</p>}
                   <FotosResena urls={r.imagenes} />
                 </li>
               ))}
