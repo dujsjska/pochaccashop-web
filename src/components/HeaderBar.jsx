@@ -125,7 +125,7 @@ export default function HeaderBar({ user, perfil, piezas = 0, busqueda, setBusqu
     "hover:-translate-y-0.5 active:translate-y-0 focus:outline-none focus-visible:ring-4";
 
   return (
-    <header className="sticky top-0 z-30 px-2 pt-2 sm:px-4 sm:pt-4" style={{ background: "linear-gradient(#F8FAFC 70%, rgba(248,250,252,0))" }}>
+    <header className="sticky top-0 z-30 px-2 pt-2 sm:px-4 sm:pt-4" style={{ background: "#F3F6FB" }}>
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&display=swap');
         .pocha-marca{font-family:'Baloo 2','Plus Jakarta Sans',system-ui,sans-serif}
         @keyframes pocha-brillo{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1.1)}}
@@ -253,19 +253,21 @@ export default function HeaderBar({ user, perfil, piezas = 0, busqueda, setBusqu
       </div>
 
       {/* ---- Franja: ubicación + navegación secundaria (en escritorio van en la misma línea) ---- */}
-      <div className="relative mx-auto mt-1 max-w-7xl">
+      <div className="-mx-2 mt-2 border-b border-[#DCE4F0] bg-white px-2 sm:-mx-4 sm:px-4">
+      <div className="relative mx-auto max-w-7xl">
         {ubicacion && (
           <div className="flex px-2 lg:absolute lg:inset-y-0 lg:left-2 lg:z-10 lg:max-w-[14rem] lg:items-center xl:max-w-[17rem] lg:px-0">{ubicacion}</div>
         )}
         <nav aria-label="Principal">
           <div className="flex flex-wrap justify-center gap-x-4 px-2 sm:gap-x-8 sm:px-4">
             {menu.map(([t, accion, activo]) => (
-              <button key={t} type="button" onClick={accion} aria-current={activo ? "page" : undefined} className={`whitespace-nowrap border-b-2 py-1.5 text-xs font-bold uppercase tracking-wide hover:border-blue-800 hover:text-blue-800 ${activo ? "border-blue-800 text-blue-800" : "border-transparent text-slate-700"}`}>
+              <button key={t} type="button" onClick={accion} aria-current={activo ? "page" : undefined} className={`whitespace-nowrap border-b-[3px] pb-2 pt-2.5 text-xs font-extrabold uppercase tracking-wide text-[#0B1D3A] transition focus:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-sky-300/60 sm:text-[0.8rem] ${activo ? "border-amber-400" : "border-transparent hover:border-[#0B1D3A]/30"}`}>
                 {t}
               </button>
             ))}
           </div>
         </nav>
+      </div>
       </div>
     </header>
   );

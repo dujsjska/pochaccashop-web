@@ -1,3 +1,4 @@
+// src/components/CatalogoSection.jsx
 import { useState, useEffect, useRef } from "react";
 import { BadgePercent, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { pasaPromo, nombrePromo } from "../PromocionesSection";
@@ -80,10 +81,58 @@ function FiltroCategorias({ categorias, activa, elegir }) {
   );
 }
 
+const POR_PAGINA = 12; // 3 filas de 4 columnas en escritorio
+
+// Números a mostrar: todos si son pocos; si no, primera, última y vecinas de la actual con "…"
+function numerosDePagina(actual, total) {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  if (actual <= 4) return [1, 2, 3, 4, 5, "…fin", total];
+  if (actual >= total - 3) return [1, "…ini", total - 4, total - 3, total - 2, total - 1, total];
+  return [1, "…ini", actual - 1, actual, actual + 1, "…fin", total];
+}
+
+function Paginador({ actual, total, desde, hasta, cuantos, onCambiar }) {
+  const base = "inline-flex h-10 min-w-10 items-center justify-center gap-1 rounded-full border px-3 text-sm font-bold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60";
+  const reposo = "border-[#D6E0EE] bg-white text-[#0B1D3A] shadow-sm hover:border-[#0B1D3A]/40 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-[#D6E0EE]";
+  return (
+    <div className="mt-8 flex flex-col items-center gap-3">
+      {total > 1 && (
+        <nav aria-label="Páginas del catálogo" className="flex flex-wrap items-center justify-center gap-1.5">
+          <button type="button" onClick={() => onCambiar(actual - 1)} disabled={actual === 1} className={`${base} ${reposo}`}>
+            <ChevronLeft size={16} aria-hidden="true" /><span className="sr-only sm:not-sr-only">Anterior</span>
+          </button>
+          {numerosDePagina(actual, total).map((n) =>
+            typeof n === "string" ? (
+              <span key={n} className="px-1 text-slate-500" aria-hidden="true">…</span>
+            ) : (
+              <button
+                key={n}
+                type="button"
+                onClick={() => onCambiar(n)}
+                aria-label={`Página ${n}`}
+                aria-current={n === actual ? "page" : undefined}
+                className={`${base} ${n === actual ? "border-[#0B1D3A] bg-[#0B1D3A] text-white shadow-md" : reposo}`}
+              >
+                {n}
+              </button>
+            )
+          )}
+          <button type="button" onClick={() => onCambiar(actual + 1)} disabled={actual === total} className={`${base} ${reposo}`}>
+            <span className="sr-only sm:not-sr-only">Siguiente</span><ChevronRight size={16} aria-hidden="true" />
+          </button>
+        </nav>
+      )}
+      <p role="status" className="text-xs font-medium text-slate-600">
+        Mostrando {desde}–{hasta} de {cuantos} {cuantos === 1 ? "producto" : "productos"}
+      </p>
+    </div>
+  );
+}
+
 /**
- * Catálogo completo: filtro de categorías, banner de promoción activa, encabezado, orden y grilla.
+ * Catálogo completo: filtro de categorías, banner de promoción activa, encabezado, orden, grilla y paginación.
  * El estado de filtros (categoria, promo, busqueda) vive en App porque lo comparten el header,
- * las categorías destacadas y PromocionesSection. `orden` solo se usa aquí, así que vive aquí.
+ * las categorías destacadas y PromocionesSection. `orden` y `pagina` solo se usan aquí, así que viven aquí.
  */
 export default function CatalogoSection({
   productos, estado, carrito,
@@ -106,6 +155,31 @@ export default function CatalogoSection({
       return terminos.every((t) => texto.includes(t));
     })
     .sort((a, b) => (orden === "menor" ? a.precio - b.precio : orden === "mayor" ? b.precio - a.precio : a.orden - b.orden));
+
+  // Al cambiar categoría, promoción, búsqueda u orden se vuelve a la página 1
+  const filtros = JSON.stringify([categoria, promo, terminos, orden]);
+  const [pagina, setPagina] = useState(1);
+  const [filtrosPrevios, setFiltrosPrevios] = useState(filtros);
+  if (filtros !== filtrosPrevios) {
+    setFiltrosPrevios(filtros);
+    setPagina(1);
+  }
+  const totalPaginas = Math.max(1, Math.ceil(visibles.length / POR_PAGINA));
+  const actual = Math.min(pagina, totalPaginas); // por si el inventario se recarga con menos productos
+  const inicio = (actual - 1) * POR_PAGINA;
+  const enPagina = visibles.slice(inicio, inicio + POR_PAGINA);
+
+  const cambiarPagina = (n) => {
+    setPagina(n);
+    // Se espera a que se pinte la nueva página antes de subir.
+    // Se descuenta la altura real del header fijo (en celular es más alto) para que no tape el título.
+    requestAnimationFrame(() => {
+      const el = catalogoRef.current;
+      if (!el) return;
+      const header = document.querySelector("header")?.offsetHeight ?? 0;
+      window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - header, behavior: "smooth" });
+    });
+  };
 
   return (
     <main ref={catalogoRef} className="mx-auto max-w-7xl scroll-mt-44 px-4 py-8 sm:scroll-mt-32">
@@ -166,11 +240,14 @@ export default function CatalogoSection({
           <button className={btn} onClick={onLimpiar}>Ver todos los productos</button>
         </div>
       ) : (
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4">
-          {visibles.map((p) => (
-            <ProductoCard key={p.id} p={p} enCarrito={cantidadEnCarrito(carrito, p)} onVista={onVista} onAgregar={onAgregar} />
-          ))}
-        </div>
+        <>
+          <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4">
+            {enPagina.map((p) => (
+              <ProductoCard key={p.id} p={p} enCarrito={cantidadEnCarrito(carrito, p)} onVista={onVista} onAgregar={onAgregar} />
+            ))}
+          </div>
+          <Paginador actual={actual} total={totalPaginas} desde={inicio + 1} hasta={inicio + enPagina.length} cuantos={visibles.length} onCambiar={cambiarPagina} />
+        </>
       )}
     </main>
   );

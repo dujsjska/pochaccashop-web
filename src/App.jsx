@@ -173,10 +173,35 @@ function Tienda() {
   const salir = async () => { await cerrarSesion(); if (enConfiguracion) irInicio(); };
   const enMasVendidos = ruta.vista === "mas-vendidos";
   const irMasVendidos = () => irA(RUTA_MAS_VENDIDOS);
-  const menu = [["Inicio", irInicio], ["Productos", irCatalogo], ["Más vendidos", irMasVendidos, enMasVendidos], [regalos ? `Regalos (${regalos})` : "Regalos", irRegalos], ["Contacto", irContacto]];
+
+  // Pestaña activa del menú: depende de la vista y, al desplazarse, de la sección que se está viendo
+  const [seccion, setSeccion] = useState(""); // "", "catalogo" o "contacto"
+  useEffect(() => {
+    const medir = () => {
+      // Una sección oculta (hidden) no tiene cajas y no cuenta
+      const arriba = (ref) => (ref.current?.getClientRects().length ? ref.current.getBoundingClientRect().top : Infinity);
+      const alto = window.innerHeight;
+      if (window.scrollY > 0 && arriba(contacto) < alto * 0.7) setSeccion("contacto");
+      else if (arriba(catalogo) < Math.max(220, alto * 0.4)) setSeccion("catalogo");
+      else setSeccion("");
+    };
+    medir();
+    window.addEventListener("scroll", medir, { passive: true });
+    window.addEventListener("resize", medir);
+    return () => { window.removeEventListener("scroll", medir); window.removeEventListener("resize", medir); };
+  }, [ruta, estado]);
+  const enContacto = seccion === "contacto";
+  const enProductos = !enContacto && (["categoria", "producto", "promocion"].includes(ruta.vista) || (ruta.vista === "inicio" && seccion === "catalogo"));
+  const menu = [
+    ["Inicio", irInicio, ruta.vista === "inicio" && !seccion],
+    ["Productos", irCatalogo, enProductos],
+    ["Más vendidos", irMasVendidos, !enContacto && enMasVendidos],
+    [regalos ? `Regalos (${regalos})` : "Regalos", irRegalos, !enContacto && enRegalos],
+    ["Contacto", irContacto, enContacto],
+  ];
 
   return (
-    <div className="min-h-screen text-slate-900" style={{ background: "#F8FAFC", fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif" }}>
+    <div className="min-h-screen text-slate-900" style={{ background: "#F3F6FB", fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif" }}>
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');`}</style>
 
       <div className="bg-slate-900 px-3 py-2 text-center text-xs font-medium text-white">

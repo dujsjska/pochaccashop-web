@@ -76,7 +76,7 @@ export default function ProductoCard({ p, enCarrito, onVista, onAgregar }) {
   // Con opciones se elige en el detalle; sin opciones se guarda o quita aquí mismo
   const conOpciones = Boolean(p.variantes?.length);
   return (
-    <article className="group relative flex flex-col overflow-hidden rounded-[22px] border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,.04),0_8px_18px_-12px_rgba(30,64,175,.2)] transition duration-300 hover:-translate-y-1 hover:border-sky-200 hover:shadow-[0_16px_32px_-14px_rgba(11,27,74,.33)]">
+    <article className="group relative flex flex-col overflow-hidden rounded-[22px] border border-[#D6E0EE] bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:border-[#0B1D3A]/40 hover:shadow-md">
       <div className="relative">
         <ImagenTarjeta p={p} abrir={() => onVista(p)} agotado={info.agotado} />
         <button
@@ -92,8 +92,8 @@ export default function ProductoCard({ p, enCarrito, onVista, onAgregar }) {
           <Gift size={17} aria-hidden="true" />
         </button>
       </div>
-      <div className="flex flex-1 flex-col border-t border-slate-100 p-3 sm:p-3.5">
-        <p className="flex items-center gap-1 text-[0.7rem] font-bold uppercase tracking-wide text-blue-700">
+      <div className="flex flex-1 flex-col border-t border-[#E4EBF5] p-3 sm:p-3.5">
+        <p className="flex items-center gap-1 text-[0.7rem] font-bold uppercase tracking-wide text-blue-800">
           <Huellita size={11} className="shrink-0" />
           <span className="truncate">{p.categoria}</span>
         </p>
@@ -101,7 +101,7 @@ export default function ProductoCard({ p, enCarrito, onVista, onAgregar }) {
         {/* Alto mínimo del bloque: las estrellas van pegadas al nombre y los precios quedan alineados */}
         <div className="min-h-[3.75rem]">
           <a href={rutaProducto(p.id)} onClick={(e) => alClicEnlace(e, () => onVista(p))} className="mt-1.5 block cursor-pointer rounded-md text-left focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60">
-            <h3 title={p.nombre} className="line-clamp-2 text-sm font-semibold leading-5 text-slate-900 underline-offset-2 transition hover:text-blue-700 hover:underline group-hover:text-blue-900">{p.nombre}</h3>
+            <h3 title={p.nombre} className="line-clamp-2 text-sm font-semibold leading-5 text-[#0B1D3A] underline-offset-2 transition hover:text-blue-700 hover:underline group-hover:text-blue-900">{p.nombre}</h3>
           </a>
           <div className="mt-1 flex h-4 items-center gap-1 text-xs leading-4 text-slate-600">
             {p.resenas > 0 && (
@@ -113,7 +113,7 @@ export default function ProductoCard({ p, enCarrito, onVista, onAgregar }) {
           </div>
         </div>
         <div className="mb-3 mt-2">
-          <s className="block h-4 text-xs leading-4 text-slate-400">{p.antes ? mxn(p.antes) : ""}</s>
+          <s className="block h-4 text-xs leading-4 text-slate-500">{p.antes ? mxn(p.antes) : ""}</s>
           <span className="block text-xl font-extrabold leading-7 text-[#0B1B4A] sm:text-2xl">{mxn(p.precio)}</span>
           <p className="flex h-4 items-center gap-1 text-xs font-semibold leading-4 text-green-700">
             {p.antes && <><Corazon size={10} />Ahorras {mxn(p.antes - p.precio)}</>}
@@ -124,7 +124,7 @@ export default function ProductoCard({ p, enCarrito, onVista, onAgregar }) {
           disabled={info.agotado}
           className={`mt-auto inline-flex w-full items-center justify-center gap-1.5 rounded-full px-3 py-2.5 text-xs font-extrabold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-300/70 sm:text-sm ${
             info.agotado
-              ? "cursor-not-allowed bg-slate-200 text-slate-500"
+              ? "cursor-not-allowed bg-slate-200 text-slate-600"
               : "bg-gradient-to-b from-amber-300 to-amber-400 text-[#0B1B4A] shadow-[0_4px_10px_-4px_rgba(217,119,6,.6),inset_0_1px_0_rgba(255,255,255,.55)] hover:from-amber-200 hover:to-amber-300 active:translate-y-px"
           }`}
         >
