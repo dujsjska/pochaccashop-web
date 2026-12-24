@@ -1,13 +1,13 @@
 import { useRef } from "react";
-import { ChevronLeft, ChevronRight, Truck } from "lucide-react";
-import { Destello, Huellita, Corazon } from "./Kawaii";
+import { ChevronLeft, ChevronRight } from "lucide-react";
+import { Destello } from "./Kawaii";
 import { Foto } from "./CategoriasGrid";
 import { mxn } from "../config/tienda";
 
 const TONOS = ["bg-sky-300", "bg-pink-300", "bg-teal-300", "bg-amber-300"];
 
-// Hero a todo lo ancho y, debajo, tarjetas sticker con las categorías que tienen más productos.
-export default function HeroCampanas({ productos, onElegir, onVer, envioGratis, mascota = "/hero-pochacco.png" }) {
+// Banner principal (imagen) y, debajo, tarjetas sticker con las categorías que tienen más productos.
+export default function HeroCampanas({ productos, onElegir, onVer, envioGratis }) {
   const riel = useRef(null);
   const campanas = [...new Set(productos.map((p) => p.categoria))]
     .map((c) => {
@@ -22,23 +22,12 @@ export default function HeroCampanas({ productos, onElegir, onVer, envioGratis, 
   return (
     <>
       <section className="mx-auto max-w-7xl px-4 pt-4">
-        <div className="relative flex items-center gap-3 overflow-hidden rounded-[32px] bg-gradient-to-r from-sky-100 via-white to-pink-100 p-5 sm:p-10">
-          <div className="relative z-10 min-w-0 flex-1">
-            <p className="inline-block rounded-full border border-amber-300 bg-amber-100 px-3 py-1 text-xs font-bold text-[#0B1D3A]">MercadoLíder Gold • +10,000 ventas</p>
-            <h1 className="pocha-marca mt-4 text-3xl font-extrabold leading-tight text-[#0B1D3A] sm:text-5xl">
-              PochaccaShop: <span className="block"><span className="text-pink-500">todo lo útil</span> en un lugar</span>
-            </h1>
-            <p className="mt-4 flex items-center gap-2 text-sm font-semibold text-[#0B1D3A] sm:text-base">
-              <Truck size={20} className="shrink-0 text-sky-500" />Envío gratis desde {mxn(envioGratis)}{/\.\d{2}/.test(mxn(envioGratis)) ? "" : ".00"}
-            </p>
-            <button onClick={onVer} className="mt-5 inline-flex items-center gap-3 rounded-full bg-gradient-to-b from-amber-300 to-amber-400 px-8 py-3 text-sm font-extrabold text-[#0B1D3A] shadow-md hover:from-amber-200 focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300">
-              Ver productos <Huellita size={16} />
-            </button>
-          </div>
-          <img src={mascota} alt="" onError={(e) => { e.currentTarget.style.display = "none"; }} className="w-24 shrink-0 object-contain drop-shadow-xl sm:w-56 lg:mr-12 lg:w-72" />
-          <Destello size={16} color="#FDE68A" className="pocha-brillo absolute right-6 top-6" />
-          <Destello size={11} color="#F9A8C9" className="pocha-brillo absolute bottom-8 right-1/3" />
-          <Corazon size={18} className="absolute bottom-5 right-6" />
+        {/* Los textos van dentro de la imagen; el h1 oculto los conserva para buscadores y lectores de pantalla */}
+        <h1 className="sr-only">PochaccaShop: todo lo útil en un lugar. MercadoLíder Gold, +10,000 ventas. Envío gratis desde {mxn(envioGratis)}</h1>
+        <div className="relative">
+          <img src="/hero-banner.webp" alt="" width="2500" height="1153" fetchPriority="high" className="block h-auto w-full" />
+          {/* Botón transparente sobre el "Ver productos" dibujado en la imagen */}
+          <button type="button" onClick={onVer} aria-label="Ver productos" className="absolute left-[5.6%] top-[65.3%] h-[11.1%] w-[21.4%] rounded-full focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-400 after:absolute after:-inset-x-1 after:-inset-y-3 sm:after:hidden" />
         </div>
       </section>
 
