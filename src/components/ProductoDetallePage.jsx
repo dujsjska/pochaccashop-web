@@ -1,3 +1,4 @@
+// src/components/ProductoDetallePage.jsx
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ArrowLeft, ShoppingBag, Truck, Star, Loader2, ShieldCheck, PackageCheck, MessageCircle, Gift } from "lucide-react";
 import { Galeria, Cantidad } from "./VistaRapidaModal";
@@ -11,6 +12,7 @@ import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabase";
 import Carruseles from "./Carruseles";
 import useListaRegalos from "../hooks/useListaRegalos";
+import AsistenteModal from "./AsistenteModal";
 import { SelectorFotos, FotosResena, subirFotos, borrarFotos } from "./ResenaFotos";
 
 const enlace = "rounded hover:text-blue-900 hover:underline focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60";
@@ -177,6 +179,8 @@ export default function ProductoDetallePage({ p, sinCatalogo, carrito, agregar, 
   const { secciones, variantes: modelosFoto } = useFicha(p?.id);
   const [modelo, setModelo] = useState(null); // selector antiguo (solo cambia la foto), para productos sin variantes reales
   const [eligio, setEligio] = useState(null); // id de la variante elegida (tabla producto_variantes)
+  const [asistente, setAsistente] = useState(null); // null (cerrado) | "chat" | "equipo"
+  const cerrarAsistente = useCallback(() => setAsistente(null), []);
 
   if (!p) {
     return (
@@ -341,6 +345,13 @@ export default function ProductoDetallePage({ p, sinCatalogo, carrito, agregar, 
               <Gift size={18} aria-hidden="true" />{enLista ? "En tu lista de regalos · Quitar" : "Guardar en lista de regalos"}
             </button>
           </div>
+          <div className="rounded-2xl border border-slate-200 p-4 text-sm">
+            <p className="font-semibold text-[#0B1D3A]">¿Tienes dudas sobre este producto? Pregúntanos en privado</p>
+            <div className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
+              <button type="button" onClick={() => setAsistente("chat")} className={`rounded font-bold text-blue-800 hover:underline ${foco}`}>Abrir asistente</button>
+              <button type="button" onClick={() => setAsistente("equipo")} className={`rounded font-bold text-blue-800 hover:underline ${foco}`}>Preguntar al equipo</button>
+            </div>
+          </div>
           <ul className="grid grid-cols-3 gap-2 border-t border-slate-100 pt-4 text-center text-xs font-semibold text-slate-600">
             {[[ShieldCheck, "Pagos seguros"], [PackageCheck, "Envío protegido"], [MessageCircle, "Atención directa"]].map(([Icono, texto]) => (
               <li key={texto}><Icono size={22} className="mx-auto mb-1 text-blue-800" aria-hidden="true" />{texto}</li>
@@ -440,6 +451,14 @@ export default function ProductoDetallePage({ p, sinCatalogo, carrito, agregar, 
           </div>
         </div>
       </section>
+
+      <AsistenteModal
+        producto={{ ...p, caracteristicas: secciones }}
+        vista={asistente}
+        onAbrir={setAsistente}
+        onCerrar={cerrarAsistente}
+        onEntrar={onCuenta}
+      />
     </main>
   );
 }

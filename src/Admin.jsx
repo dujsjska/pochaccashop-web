@@ -2,6 +2,7 @@
 import { useState, useEffect, useMemo, useRef, useCallback } from "react";
 import ImportarProductos from "./components/ImportarProductos.jsx";
 import CuponesTab from "./components/CuponesTab.jsx";
+import AsistenciaTab, { llamarAsistencia } from "./components/AsistenciaTab.jsx";
 
 const CLAVE = "pochacca-admin-pass";
 const ESTADOS = ["pendiente", "pagado", "enviado", "entregado", "cancelado"];
@@ -951,10 +952,19 @@ function ProductosTab({ api, avisar }) {
 
 /* ───────────────────────── Panel + raíz ───────────────────────── */
 
-function Panel({ api, salir }) {
+function Panel({ api, pedirAsistencia, salir }) {
   const [tab, setTab] = useState("pedidos");
   const [toast, setToast] = useState(null);
   const [nota, setNota] = useState(null);
+  const [abiertos, setAbiertos] = useState(0); // tickets de asistencia sin responder
+
+  // Contador de la pestaña Asistencia: al entrar y cada minuto
+  useEffect(() => {
+    const contar = () => pedirAsistencia({ query: "?estado=abierto" }).then((d) => setAbiertos(d.abiertos)).catch(() => {});
+    contar();
+    const t = setInterval(contar, 60000);
+    return () => clearInterval(t);
+  }, [pedirAsistencia]);
 
   const avisar = useCallback((texto, esError = false) => setToast({ texto, esError, n: Date.now() }), []);
   useEffect(() => {
@@ -980,7 +990,7 @@ function Panel({ api, salir }) {
           </div>
           <nav className="border-t border-blue-800 bg-white">
             <div className="mx-auto flex max-w-6xl gap-6 overflow-x-auto whitespace-nowrap px-4">
-              {[["pedidos", "Pedidos"], ["productos", "Productos / Inventario"], ["resenas", "Reseñas"], ["cupones", "Cupones"]].map(([id, t]) => (
+              {[["pedidos", "Pedidos"], ["productos", "Productos / Inventario"], ["resenas", "Reseñas"], ["cupones", "Cupones"], ["asistencia", "Asistencia"]].map(([id, t]) => (
                 <button
                   key={id}
                   onClick={() => setTab(id)}
@@ -988,6 +998,7 @@ function Panel({ api, salir }) {
                   className={`border-b-2 py-3 text-sm font-bold ${tab === id ? "border-blue-800 text-blue-800" : "border-transparent text-slate-600 hover:text-blue-800"}`}
                 >
                   {t}
+                  {id === "asistencia" && abiertos > 0 && <span className="ml-1.5 rounded-full bg-red-600 px-2 py-0.5 text-xs text-white" aria-label={`${abiertos} abiertos`}>{abiertos}</span>}
                 </button>
               ))}
             </div>
@@ -995,7 +1006,7 @@ function Panel({ api, salir }) {
         </header>
 
         <main className="mx-auto max-w-6xl px-4 py-6">
-          {tab === "pedidos" ? <PedidosTab api={api} avisar={avisar} imprimir={(p) => setNota({ p, n: Date.now() })} /> : tab === "productos" ? <ProductosTab api={api} avisar={avisar} /> : tab === "cupones" ? <CuponesTab api={api} avisar={avisar} /> : <ResenasTab api={api} avisar={avisar} />}
+          {tab === "pedidos" ? <PedidosTab api={api} avisar={avisar} imprimir={(p) => setNota({ p, n: Date.now() })} /> : tab === "productos" ? <ProductosTab api={api} avisar={avisar} /> : tab === "cupones" ? <CuponesTab api={api} avisar={avisar} /> : tab === "asistencia" ? <AsistenciaTab pedir={pedirAsistencia} avisar={avisar} alContar={setAbiertos} /> : <ResenasTab api={api} avisar={avisar} />}
         </main>
 
         <div aria-live="polite" className="pointer-events-none fixed bottom-4 left-4 right-4 z-[60] flex justify-center">
@@ -1049,6 +1060,18 @@ export default function Admin() {
     [pass, salir]
   );
 
+  const pedirAsistencia = useCallback(
+    async (peticion) => {
+      try {
+        return await llamarAsistencia(pass, peticion);
+      } catch (e) {
+        if (e.status === 401) salir();
+        throw e;
+      }
+    },
+    [pass, salir]
+  );
+
   const entrar = async (clave) => {
     await llamar(clave, "login"); // lanza error si es incorrecta
     try { sessionStorage.setItem(CLAVE, clave); } catch {}
@@ -1058,5 +1081,5 @@ export default function Admin() {
 
   if (estado === "verificando") return <div className="flex min-h-screen items-center justify-center bg-slate-100 font-semibold text-blue-800">Verificando...</div>;
   if (estado === "login") return <Login entrar={entrar} errorInicial={errorInicial} />;
-  return <Panel api={api} salir={salir} />;
+  return <Panel api={api} pedirAsistencia={pedirAsistencia} salir={salir} />;
 }

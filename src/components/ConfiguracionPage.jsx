@@ -1,10 +1,10 @@
 // src/components/ConfiguracionPage.jsx
 // Vista completa /cuenta/configuracion: Mis datos, Seguridad, Tarjetas, Mis pedidos,
-// Preferencias y Privacidad.
+// Preferencias, Mis preguntas y Privacidad.
 // Solo organiza; la lógica vive en CuentaModal.jsx, CuentaSeguridad.jsx,
-// CuentaPreferencias.jsx y CuentaPrivacidad.jsx.
+// CuentaPreferencias.jsx, MisPreguntas.jsx y CuentaPrivacidad.jsx.
 import { useState } from "react";
-import { ArrowLeft, CreditCard, Loader2, Lock, LogOut, Mail, ShieldCheck, ShoppingBag, User } from "lucide-react";
+import { ArrowLeft, CreditCard, Loader2, Lock, LogOut, Mail, MessageCircle, ShieldCheck, ShoppingBag, User } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabase";
 import { alClicEnlace } from "../hooks/useRuta";
@@ -12,6 +12,7 @@ import { MisDatos, MisPedidos } from "./CuentaModal";
 import { Seguridad, Tarjetas } from "./CuentaSeguridad";
 import Preferencias from "./CuentaPreferencias";
 import Privacidad from "./CuentaPrivacidad";
+import MisPreguntas from "./MisPreguntas";
 
 const SECCIONES = [
   ["datos", "Mis datos", User, MisDatos],
@@ -19,12 +20,13 @@ const SECCIONES = [
   ["tarjetas", "Tarjetas", CreditCard, Tarjetas],
   ["pedidos", "Mis pedidos", ShoppingBag, MisPedidos],
   ["preferencias", "Preferencias", Mail, Preferencias],
+  ["preguntas", "Mis preguntas", MessageCircle, MisPreguntas],
   ["privacidad", "Privacidad", Lock, Privacidad],
 ];
 
 export default function ConfiguracionPage({ onVolver, onInicio, onEntrar, onCerrarSesion }) {
   const { user, cargando } = useAuth();
-  const [vista, setVista] = useState("datos");
+  const [vista, setVista] = useState(() => (window.history.state?.seccion === "preguntas" ? "preguntas" : "datos"));
   const [eliminada, setEliminada] = useState(false);
   const [, titulo, , Contenido] = SECCIONES.find(([id]) => id === vista);
 
