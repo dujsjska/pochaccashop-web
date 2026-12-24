@@ -1,4 +1,5 @@
-import { useEffect, useState } from "react";
+// src/hooks/useProductos.js
+import { useEffect, useMemo, useState } from "react";
 import { supabase, urlImagen } from "../lib/supabase";
 import { numero } from "../config/tienda";
 import { normalizarEscalones, normalizarPiezasPorCaja } from "../utils/mayoreo";
@@ -97,6 +98,36 @@ async function cargarVariantesActivas(signal) {
   }
 }
 
+const EVENTO_RESENAS = "pocha:resenas";
+// Se llama al publicar o borrar una opinión para refrescar las estrellas del catálogo sin recargarlo
+export const avisarCambioResenas = () => window.dispatchEvent(new Event(EVENTO_RESENAS));
+
+// Map producto_id → { promedio, resenas }. Una sola consulta agrupada para todo el catálogo
+// (la función SQL de "Lo más vendido"). Si falla, las tarjetas simplemente no muestran estrellas.
+function useCalificaciones(intento) {
+  const [mapa, setMapa] = useState(() => new Map());
+
+  useEffect(() => {
+    if (!supabase) return;
+    let turno = 0; // descarta respuestas viejas
+    const cargar = async () => {
+      const mio = ++turno;
+      const { data, error } = await supabase.rpc("obtener_mas_vendidos");
+      if (mio !== turno || error) return;
+      setMapa(new Map(
+        (data ?? [])
+          .filter((f) => f.resenas > 0)
+          .map((f) => [String(f.producto_id), { promedio: Number(f.estrellas), resenas: f.resenas }]),
+      ));
+    };
+    cargar();
+    window.addEventListener(EVENTO_RESENAS, cargar);
+    return () => { turno++; window.removeEventListener(EVENTO_RESENAS, cargar); };
+  }, [intento]);
+
+  return mapa;
+}
+
 // Carga el catálogo activo desde Supabase. `recargar()` reintenta (botón Reintentar y recarga tras un 409).
 export default function useProductos() {
   const [productos, setProductos] = useState([]);
@@ -143,5 +174,12 @@ export default function useProductos() {
 
   const recargar = () => setIntento((i) => i + 1);
 
-  return { productos, estado, recargar };
+  const calificaciones = useCalificaciones(intento);
+  // Los productos con opiniones llevan además `promedio` y `resenas`
+  const conCalificacion = useMemo(
+    () => (calificaciones.size ? productos.map((p) => ({ ...p, ...calificaciones.get(String(p.id)) })) : productos),
+    [productos, calificaciones],
+  );
+
+  return { productos: conCalificacion, estado, recargar };
 }

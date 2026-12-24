@@ -5,7 +5,7 @@ import { Galeria, Cantidad } from "./VistaRapidaModal";
 import { InsigniaStock } from "./ProductoCard";
 import { Corazon, Huellita } from "./Kawaii";
 import { ENVIO_GRATIS, mxn } from "../config/tienda";
-import { infoStock, cantidadEnCarrito } from "../hooks/useProductos";
+import { infoStock, cantidadEnCarrito, avisarCambioResenas } from "../hooks/useProductos";
 import { calcularMayoreo } from "../utils/mayoreo";
 import { alClicEnlace, rutaCategoria } from "../hooks/useRuta";
 import { useAuth } from "../context/AuthContext";
@@ -13,6 +13,7 @@ import { supabase } from "../lib/supabase";
 import Carruseles from "./Carruseles";
 import useListaRegalos from "../hooks/useListaRegalos";
 import AsistenteModal from "./AsistenteModal";
+import Estrellas from "./Estrellas";
 import { SelectorFotos, FotosResena, subirFotos, borrarFotos } from "./ResenaFotos";
 
 const enlace = "rounded hover:text-blue-900 hover:underline focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60";
@@ -20,16 +21,6 @@ const foco = "focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300
 const boton = `rounded-full px-6 py-3 font-extrabold ${foco} disabled:cursor-not-allowed disabled:opacity-50`;
 const tarjeta = "rounded-[28px] border border-slate-200 bg-white p-5 sm:p-8";
 const fecha = (iso) => new Date(iso).toLocaleDateString("es-MX", { day: "numeric", month: "short", year: "numeric" });
-
-function Estrellas({ valor, size = 16 }) {
-  return (
-    <span className="inline-flex" role="img" aria-label={`${valor.toFixed(1)} de 5 estrellas`}>
-      {[1, 2, 3, 4, 5].map((i) => (
-        <Star key={i} size={size} aria-hidden="true" className={i <= Math.round(valor) ? "fill-amber-400 text-amber-400" : "text-slate-300"} />
-      ))}
-    </span>
-  );
-}
 
 // Tabla de escalones. Solo muestra los que bajan el precio de referencia.
 // `cantidad` = piezas que tendría la línea (carrito + selección); 0 si aún falta elegir opción.
@@ -253,7 +244,7 @@ export default function ProductoDetallePage({ p, sinCatalogo, carrito, agregar, 
           <h1 className="text-2xl font-extrabold leading-tight text-[#0B1D3A] sm:text-3xl">{p.nombre}</h1>
           <button onClick={() => opiniones.current?.scrollIntoView({ behavior: "smooth" })} className={`flex items-center gap-2 self-start rounded text-sm hover:underline ${foco}`}>
             {total ? (
-              <><b>{promedio.toFixed(1)}</b><Estrellas valor={promedio} /><span className="text-blue-800">{total} {total === 1 ? "opinión" : "opiniones"}</span></>
+              <><b>{promedio.toFixed(1)}</b><Estrellas valor={promedio} /><span className="text-blue-800">({total} {total === 1 ? "opinión" : "opiniones"})</span></>
             ) : (
               <span className="text-blue-800">{estado === "cargando" ? "Cargando opiniones…" : "Ver opiniones"}</span>
             )}
@@ -427,7 +418,7 @@ export default function ProductoDetallePage({ p, sinCatalogo, carrito, agregar, 
                 <button onClick={onCuenta} className={`${boton} mt-3 w-full bg-[#0B1D3A] text-white`}>Iniciar sesión o registrarme</button>
               </div>
             ) : estado === "listo" && (
-              <FormResena key={mia?.id ?? "nueva"} productoId={p.id} userId={user.id} mia={mia} recargar={cargar} />
+              <FormResena key={mia?.id ?? "nueva"} productoId={p.id} userId={user.id} mia={mia} recargar={() => { cargar(); avisarCambioResenas(); }} />
             )}
           </div>
 

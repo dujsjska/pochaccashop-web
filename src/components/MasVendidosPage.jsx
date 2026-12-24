@@ -1,8 +1,9 @@
 // src/components/MasVendidosPage.jsx — "Lo más vendido" (/mas-vendidos y /mas-vendidos/:categoria)
 import { useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Star } from "lucide-react";
+import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Foto } from "./CategoriasGrid";
 import { Huellita } from "./Kawaii";
+import Estrellas from "./Estrellas";
 import { mxn } from "../config/tienda";
 import { supabase } from "../lib/supabase";
 import { alClicEnlace, rutaMasVendidos, rutaProducto } from "../hooks/useRuta";
@@ -65,15 +66,11 @@ function Tarjeta({ p, puesto, datos, onVer, className = "" }) {
         <Foto key={p.foto} p={p} mostrarNombre={false} className="h-full w-full" />
       </div>
       <div className="flex flex-1 flex-col gap-1 border-t border-slate-100 p-3">
-        <h3 title={p.nombre} className="line-clamp-2 min-h-10 text-sm font-semibold leading-5 text-slate-900 group-hover:text-blue-900">{p.nombre}</h3>
+        <h3 title={p.nombre} className="line-clamp-2 text-sm font-semibold leading-5 text-slate-900 underline-offset-2 hover:text-blue-700 hover:underline group-hover:text-blue-900">{p.nombre}</h3>
         {datos?.resenas > 0 && (
           <p className="flex items-center gap-1 text-xs text-slate-600">
-            <span className="inline-flex" role="img" aria-label={`${datos.estrellas} de 5 estrellas`}>
-              {[1, 2, 3, 4, 5].map((i) => (
-                <Star key={i} size={13} aria-hidden="true" className={i <= Math.round(datos.estrellas) ? "fill-amber-400 text-amber-400" : "text-slate-300"} />
-              ))}
-            </span>
-            <span>({datos.resenas})</span>
+            <Estrellas valor={Number(datos.estrellas)} size={14} />
+            <span>{datos.resenas}</span>
           </p>
         )}
         <div className="mt-auto">

@@ -1,3 +1,4 @@
+// src/components/ProductoCard.jsx
 import { useState } from "react";
 import { Gift, ShoppingBag } from "lucide-react";
 import { Corazon, Huellita, FotoVacia } from "./Kawaii";
@@ -5,6 +6,7 @@ import { mxn } from "../config/tienda";
 import { infoStock } from "../hooks/useProductos";
 import { alClicEnlace, rutaProducto } from "../hooks/useRuta";
 import useListaRegalos from "../hooks/useListaRegalos";
+import Estrellas from "./Estrellas";
 
 // Insignia de existencias: punto de color + texto (misma forma en todas las tarjetas)
 export function InsigniaStock({ info }) {
@@ -96,9 +98,20 @@ export default function ProductoCard({ p, enCarrito, onVista, onAgregar }) {
           <span className="truncate">{p.categoria}</span>
         </p>
         <div className="mt-1.5"><InsigniaStock info={info} /></div>
-        <a href={rutaProducto(p.id)} onClick={(e) => alClicEnlace(e, () => onVista(p))} className="mt-1.5 block rounded-md text-left focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60">
-          <h3 title={p.nombre} className="line-clamp-2 min-h-10 text-sm font-semibold leading-5 text-slate-900 transition group-hover:text-blue-900">{p.nombre}</h3>
-        </a>
+        {/* Alto mínimo del bloque: las estrellas van pegadas al nombre y los precios quedan alineados */}
+        <div className="min-h-[3.75rem]">
+          <a href={rutaProducto(p.id)} onClick={(e) => alClicEnlace(e, () => onVista(p))} className="mt-1.5 block cursor-pointer rounded-md text-left focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60">
+            <h3 title={p.nombre} className="line-clamp-2 text-sm font-semibold leading-5 text-slate-900 underline-offset-2 transition hover:text-blue-700 hover:underline group-hover:text-blue-900">{p.nombre}</h3>
+          </a>
+          <div className="mt-1 flex h-4 items-center gap-1 text-xs leading-4 text-slate-600">
+            {p.resenas > 0 && (
+              <>
+                <Estrellas valor={p.promedio} size={14} />
+                <span aria-label={`${p.resenas} ${p.resenas === 1 ? "opinión" : "opiniones"}`}>{p.resenas}</span>
+              </>
+            )}
+          </div>
+        </div>
         <div className="mb-3 mt-2">
           <s className="block h-4 text-xs leading-4 text-slate-400">{p.antes ? mxn(p.antes) : ""}</s>
           <span className="block text-xl font-extrabold leading-7 text-[#0B1B4A] sm:text-2xl">{mxn(p.precio)}</span>
