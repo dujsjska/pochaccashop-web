@@ -51,7 +51,7 @@ function Tarjeta({ p, puesto, datos, onVer, className = "" }) {
     <a
       href={rutaProducto(p.id)}
       onClick={(e) => alClicEnlace(e, () => onVer(p))}
-      className={`group relative flex min-w-0 flex-col overflow-hidden rounded-[22px] border border-slate-200 bg-white transition hover:border-sky-300 hover:shadow-[0_16px_32px_-18px_rgba(11,29,58,.45)] ${foco} ${className}`}
+      className={`group relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[#C7D5EA] bg-white shadow-sm transition hover:border-[#0B1D3A]/60 hover:shadow-md ${foco} ${className}`}
     >
       {puesto && (
         <span
@@ -63,7 +63,7 @@ function Tarjeta({ p, puesto, datos, onVer, className = "" }) {
         </span>
       )}
       <div className={`aspect-square w-full p-3 ${agotado ? "opacity-60 grayscale" : ""}`}>
-        <Foto key={p.foto} p={p} mostrarNombre={false} className="h-full w-full" />
+        <Foto key={p.foto} p={p} mostrarNombre={false} className={`h-full w-full ${p.foto ? "" : "rounded-xl border border-[#AFC2E3]"}`} />
       </div>
       <div className="flex flex-1 flex-col gap-1 border-t border-slate-100 p-3">
         <h3 title={p.nombre} className="line-clamp-2 text-sm font-semibold leading-5 text-slate-900 underline-offset-2 hover:text-blue-700 hover:underline group-hover:text-blue-900">{p.nombre}</h3>

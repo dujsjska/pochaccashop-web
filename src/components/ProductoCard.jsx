@@ -34,9 +34,10 @@ export function ImagenTarjeta({ p, abrir, agotado }) {
       aria-label={`Ver detalle de ${p.nombre}`}
       className="relative block overflow-hidden bg-white focus:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-sky-300/60"
     >
-      <div className={`relative aspect-square w-full transition duration-500 group-hover:scale-105 ${agotado ? "grayscale opacity-60" : ""}`}>
+      <div className={`relative aspect-square w-full transition duration-500 ${validas.length ? "group-hover:scale-105" : ""} ${agotado ? "grayscale opacity-60" : ""}`}>
         {validas.length === 0 ? (
-          <FotoVacia nombre={p.nombre} className="absolute inset-0" />
+          // Sin foto: marco interno centrado, separado del borde de la tarjeta
+          <FotoVacia nombre={p.nombre} className="absolute inset-2 rounded-xl border border-[#AFC2E3]" />
         ) : (
           validas.slice(0, 2).map((u, k) => (
             <img
@@ -52,13 +53,13 @@ export function ImagenTarjeta({ p, abrir, agotado }) {
       </div>
       {p.antes && (
         <span
-          className="absolute left-2 top-2 rounded-full px-2.5 py-0.5 text-[0.7rem] font-extrabold leading-5 text-[#0B1B4A] shadow-sm"
+          className="absolute left-3 top-3 rounded-full px-2.5 py-0.5 text-[0.7rem] font-extrabold leading-5 text-[#0B1B4A] shadow-sm"
           style={{ background: "radial-gradient(circle at 35% 30%, #FFF3B0 0%, #FDE68A 55%, #FACC15 100%)" }}
         >
           -{Math.round((1 - p.precio / p.antes) * 100)}%
         </span>
       )}
-      {agotado && <span className="absolute right-2 top-2 rounded-full bg-[#0B1B4A] px-2.5 py-0.5 text-[0.7rem] font-bold leading-5 text-white shadow-sm">Agotado</span>}
+      {agotado && <span className="absolute right-3 top-3 rounded-full bg-[#0B1B4A] px-2.5 py-0.5 text-[0.7rem] font-bold leading-5 text-white shadow-sm">Agotado</span>}
       {multi && (
         <span className="pointer-events-none absolute bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-slate-900/35 px-1.5 py-1 backdrop-blur-sm">
           {validas.slice(0, 5).map((_, k) => <i key={k} className={`h-1.5 rounded-full transition-all ${k === activa ? "w-3.5 bg-amber-300" : "w-1.5 bg-white/80"}`} />)}
@@ -76,7 +77,7 @@ export default function ProductoCard({ p, enCarrito, onVista, onAgregar }) {
   // Con opciones se elige en el detalle; sin opciones se guarda o quita aquí mismo
   const conOpciones = Boolean(p.variantes?.length);
   return (
-    <article className="group relative flex flex-col overflow-hidden rounded-[22px] border border-[#D6E0EE] bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:border-[#0B1D3A]/40 hover:shadow-md">
+    <article className="group relative flex flex-col overflow-hidden rounded-2xl border border-[#C7D5EA] bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:border-[#0B1D3A]/60 hover:shadow-md">
       <div className="relative">
         <ImagenTarjeta p={p} abrir={() => onVista(p)} agotado={info.agotado} />
         <button
@@ -85,7 +86,7 @@ export default function ProductoCard({ p, enCarrito, onVista, onAgregar }) {
           aria-pressed={conOpciones ? undefined : enLista}
           aria-label={conOpciones ? `Elegir opción de ${p.nombre} para tu lista de regalos` : `${enLista ? "Quitar de" : "Guardar en"} la lista de regalos: ${p.nombre}`}
           title={conOpciones ? "Elige una opción para regalar" : enLista ? "Quitar de la lista de regalos" : "Guardar en la lista de regalos"}
-          className={`absolute bottom-2 right-2 grid h-9 w-9 place-items-center rounded-full border shadow-sm transition focus:outline-none focus-visible:ring-4 focus-visible:ring-pink-300/70 ${
+          className={`absolute bottom-3 right-3 grid h-9 w-9 place-items-center rounded-full border shadow-sm transition focus:outline-none focus-visible:ring-4 focus-visible:ring-pink-300/70 ${
             enLista ? "border-pink-400 bg-pink-400 text-white" : "border-pink-100 bg-white/95 text-pink-500 hover:bg-pink-50"
           }`}
         >
