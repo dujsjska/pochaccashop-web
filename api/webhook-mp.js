@@ -1,7 +1,7 @@
 // api/webhook-mp.js — Vercel Serverless Function (ESM)
 // Recibe las notificaciones Webhook de Mercado Pago (evento `order`, y `payment` por compatibilidad),
-// consulta el estado REAL en la API de Mercado Pago y, si está aprobado, marca el pedido como
-// 'pagado', guarda la referencia de pago, descuenta el stock y envía el correo de pago confirmado.
+// consulta el estado REAL en la API de Mercado Pago y, si está aprobado, llama a la RPC
+// confirmar_pago_pedido (marca 'pagado' y descuenta stock en una transacción) y envía el correo.
 //
 // Seguridad: no se confía en nada del cuerpo de la notificación excepto el ID. El estado, la
 // referencia externa y el monto se leen con GET usando MP_ACCESS_TOKEN, y el monto debe coincidir
@@ -35,18 +35,6 @@ function leerCuerpo(body) {
     try { return JSON.parse(body); } catch { return {}; }
   }
   return body && typeof body === "object" ? body : {};
-}
-
-// Descuenta stock (producto o variante). La RPC es idempotente (pedidos.stock_descontado),
-// así que si falla se puede repetir en el reintento de Mercado Pago sin descontar dos veces.
-async function descontarStock(supabase, pedido) {
-  const ajustes = datosSupabase(
-    await supabase.rpc("descontar_stock_pedido", { p_pedido: String(pedido.id) }),
-    "descontar_stock_pedido"
-  );
-  for (const a of ajustes ?? []) {
-    if (a.antes < a.cantidad) log(SVC, "error", "stock_insuficiente", { revisar: true, folio: pedido.folio, ...a });
-  }
 }
 
 // Envía el correo de pago confirmado. NUNCA lanza: cualquier fallo solo se registra,
@@ -109,6 +97,35 @@ async function enviarCorreoPago(supabase, pedido, info) {
   }
 }
 
+// Resultados de confirmar_pago_pedido que quedan guardados en la tabla pagos_revision
+const PARA_REVISION = new Set([
+  "pagado_pero_cancelado",
+  "segundo_pago",
+  "monto_distinto",
+  "pedido_no_es_tarjeta",
+  "sin_pedido",
+]);
+
+// Pago aprobado: la base marca 'pagado' y descuenta el stock en una sola transacción, o registra el
+// pago para revisión. Repetir la llamada no descuenta ni registra dos veces.
+async function confirmarPago(supabase, info) {
+  const { resultado, ajustes, pedido } = datosSupabase(
+    await supabase.rpc("confirmar_pago_pedido", {
+      p_folio: info.folio,
+      p_referencia: info.referencia,
+      p_monto: Number.isFinite(info.monto) ? info.monto : null,
+    }),
+    "confirmar_pago_pedido"
+  );
+  for (const a of ajustes ?? []) {
+    if (a.antes < a.cantidad) log(SVC, "error", "stock_insuficiente", { revisar: true, folio: info.folio, ...a });
+  }
+  // Solo la llamada que cambió el estado recibe 'pagado', así los reintentos no duplican el correo
+  if (resultado === "pagado") await enviarCorreoPago(supabase, pedido, info);
+  // El pedido trae datos personales: no se devuelve, porque el resultado se escribe en los logs
+  return PARA_REVISION.has(resultado) ? { resultado, revisar: true, monto_mp: info.monto } : { resultado };
+}
+
 // Devuelve { resultado, ... } si la notificación quedó resuelta (200). Cualquier fallo se lanza.
 async function procesar(req, ctx) {
   const cuerpo = leerCuerpo(req.body);
@@ -130,64 +147,24 @@ async function procesar(req, ctx) {
   if (!FOLIO.test(info.folio)) return { resultado: "ajeno_a_la_tienda" };
   ctx.folio = info.folio;
 
-  // 2) Busca el pedido por folio (external_reference)
+  // 2) Pago aprobado
+  if (info.aprobado) return confirmarPago(supabase, info);
+
+  // 3) Sin aprobar: una orden cancelada o vencida cancela el pedido pendiente
   const pedido = datosSupabase(
-    await supabase.from("pedidos").select("*").eq("folio", info.folio).maybeSingle(),
+    await supabase.from("pedidos").select("id, estado, metodo_pago").eq("folio", info.folio).maybeSingle(),
     "leer pedido"
   );
-  if (!pedido) return { resultado: "sin_pedido", revisar: info.aprobado };
-  if (pedido.metodo_pago !== "tarjeta") return { resultado: "pedido_no_es_tarjeta", revisar: info.aprobado };
+  if (!pedido) return { resultado: "sin_pedido" };
+  if (pedido.metodo_pago !== "tarjeta") return { resultado: "pedido_no_es_tarjeta" };
+  if (pedido.estado !== "pendiente") return { resultado: "ya_aplicado" };
+  if (!info.cerrado) return { resultado: "sin_aprobar" }; // creada, en proceso, rechazada con reintento, etc.
 
-  // Antiduplicados #1: si ya no está 'pendiente' no se vuelve a marcar ni a enviar correo
-  if (pedido.estado !== "pendiente") {
-    if (info.aprobado && pedido.estado === "cancelado") return { resultado: "pagado_pero_cancelado", revisar: true };
-    // Un intento anterior marcó 'pagado' pero falló al descontar stock: se completa aquí
-    if (info.aprobado && pedido.stock_descontado === false) {
-      await descontarStock(supabase, pedido);
-      return { resultado: "stock_completado" };
-    }
-    return { resultado: "ya_aplicado" };
-  }
-
-  // 3a) Orden cancelada o vencida sin pago: cancela el pedido pendiente
-  if (!info.aprobado && info.cerrado) {
-    datosSupabase(
-      await supabase.from("pedidos").update({ estado: "cancelado" }).eq("id", pedido.id).eq("estado", "pendiente"),
-      "cancelar pedido"
-    );
-    return { resultado: "cancelado" };
-  }
-  if (!info.aprobado) return { resultado: "sin_aprobar" }; // creada, en proceso, rechazada con reintento, etc.
-
-  // 3b) Pago aprobado: el monto debe coincidir con el total guardado en el servidor
-  if (!Number.isFinite(info.monto) || Math.abs(info.monto - Number(pedido.total)) > 0.01) {
-    return { resultado: "monto_distinto", revisar: true, monto_mp: info.monto, total_pedido: Number(pedido.total) };
-  }
-
-  // Reclama el pedido de forma atómica: si dos notificaciones llegan a la vez, solo una gana
-  const reclamado = datosSupabase(
-    await supabase
-      .from("pedidos")
-      .update({ estado: "pagado", referencia_pago: info.referencia })
-      .eq("id", pedido.id)
-      .eq("estado", "pendiente")
-      .select("id"),
-    "marcar pagado"
+  datosSupabase(
+    await supabase.from("pedidos").update({ estado: "cancelado" }).eq("id", pedido.id).eq("estado", "pendiente"),
+    "cancelar pedido"
   );
-  if (!reclamado?.length) {
-    // Antiduplicados #2: otra cosa cambió el pedido entre la lectura y el reclamo. Se reintenta
-    // para evaluar el estado nuevo (puede haber quedado 'cancelado' con el pago aprobado).
-    throw new ErrorTemporal("El pedido cambió mientras se marcaba como pagado");
-  }
-
-  // 4) Stock y 5) correo. Solo quien ganó el reclamo envía correo, así los reintentos no lo duplican;
-  //    si el stock falla, el correo sale igual y el error se relanza para que Mercado Pago reintente.
-  try {
-    await descontarStock(supabase, pedido);
-  } finally {
-    await enviarCorreoPago(supabase, pedido, info);
-  }
-  return { resultado: "pagado" };
+  return { resultado: "cancelado" };
 }
 
 export default async function handler(req, res) {
