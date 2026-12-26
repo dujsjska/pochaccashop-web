@@ -1,22 +1,15 @@
 // src/App.jsx
-import { useState, useEffect, useLayoutEffect, useRef } from "react";
+import { useState, useEffect, useLayoutEffect, useRef, lazy } from "react";
 import { AuthProvider, useAuth } from "./context/AuthContext";
-import CuentaModal from "./components/CuentaModal";
-import ConfiguracionPage from "./components/ConfiguracionPage";
 import HeaderBar from "./components/HeaderBar";
 import SelectorUbicacion from "./components/SelectorUbicacion";
 import CatalogoSection from "./components/CatalogoSection";
-import ProductoDetallePage from "./components/ProductoDetallePage";
-import ListaRegalos from "./components/ListaRegalos";
-import PromocionPage from "./components/PromocionPage";
-import MasVendidosPage from "./components/MasVendidosPage";
 import useRuta, { rutaCategoria, rutaProducto, rutaPromocion, RUTA_CONFIGURACION, RUTA_REGALOS, RUTA_CARRITO, RUTA_MAS_VENDIDOS, rutaMasVendidos } from "./hooks/useRuta";
 import { AvisoPago } from "./components/CarritoResumen";
 import useCheckout from "./hooks/useCheckout";
 import useProductos, { cantidadEnCarrito, llaveCarrito } from "./hooks/useProductos";
 import useListaRegalos from "./hooks/useListaRegalos";
 import useCarritoEstado from "./hooks/useCarritoEstado";
-import CarritoPage from "./components/CarritoPage";
 import { CLAVE_CARRITO, leerCarrito } from "./config/tienda";
 import BarraAnuncio from "./tienda/BarraAnuncio";
 import AvisoVariantes from "./tienda/AvisoVariantes";
@@ -27,6 +20,16 @@ import PiePagina from "./tienda/PiePagina";
 import ModalPolitica from "./tienda/ModalPolitica";
 import Toast from "./tienda/Toast";
 import useMenuPrincipal from "./tienda/useMenuPrincipal";
+import CargaSegura from "./components/CargaSegura";
+
+// Vistas que se descargan solo al abrirlas
+const CuentaModal = lazy(() => import("./components/CuentaModal"));
+const ConfiguracionPage = lazy(() => import("./components/ConfiguracionPage"));
+const ProductoDetallePage = lazy(() => import("./components/ProductoDetallePage"));
+const CarritoPage = lazy(() => import("./components/CarritoPage"));
+const ListaRegalos = lazy(() => import("./components/ListaRegalos"));
+const PromocionPage = lazy(() => import("./components/PromocionPage"));
+const MasVendidosPage = lazy(() => import("./components/MasVendidosPage"));
 
 function Tienda() {
   const { user, perfil, cargando, getToken, cerrarSesion } = useAuth();
@@ -228,6 +231,8 @@ function Tienda() {
         />
       </div>
 
+      {/* key: al cambiar de vista se olvida un error de carga anterior */}
+      <CargaSegura key={ruta.vista} espera={["inicio", "categoria"].includes(ruta.vista) ? null : undefined}>
       {ruta.vista === "producto" && (
         <ProductoDetallePage
           key={ruta.valor}
@@ -305,12 +310,14 @@ function Tienda() {
         />
       )}
 
+      </CargaSegura>
+
       {/* Secciones informativas: ocultas en Configuración y Carrito */}
       <SeccionesInfo oculto={enConfiguracion || enCarrito} contactoRef={contacto} />
 
       <PiePagina menu={menu} onPolitica={setPolitica} />
 
-      {cuentaAbierta && <CuentaModal cerrar={cerrarCuenta} />}
+      {cuentaAbierta && <CargaSegura espera={null}><CuentaModal cerrar={cerrarCuenta} /></CargaSegura>}
       {politica && <ModalPolitica politica={politica} cerrar={() => setPolitica(null)} />}
 
       <Toast toast={toast} />

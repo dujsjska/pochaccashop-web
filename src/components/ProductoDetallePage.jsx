@@ -16,6 +16,7 @@ import AsistenteModal from "./AsistenteModal";
 import Estrellas from "./Estrellas";
 import { SelectorFotos, subirFotos, borrarFotos } from "./ResenaFotos";
 import ResenasLista from "./ResenasLista";
+import useMetaProducto from "../hooks/useMetaProducto";
 
 const enlace = "rounded hover:text-blue-900 hover:underline focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60";
 const foco = "focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60";
@@ -177,6 +178,7 @@ export default function ProductoDetallePage({ p, sinCatalogo, carrito, agregar, 
   const [eligio, setEligio] = useState(null); // id de la variante elegida (tabla producto_variantes)
   const [asistente, setAsistente] = useState(null); // null (cerrado) | "chat" | "equipo"
   const cerrarAsistente = useCallback(() => setAsistente(null), []);
+  useMetaProducto(p);
 
   if (!p) {
     return (
