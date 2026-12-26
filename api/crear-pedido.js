@@ -3,7 +3,7 @@
 // Los precios y el stock se leen SIEMPRE desde la tabla `productos` en el servidor
 // (o desde `producto_variantes` cuando el ítem trae `variante_id`).
 // El precio de mayoreo se recalcula aquí con `precios_mayoreo`, por línea (producto o variante).
-// El stock NO se descuenta aquí: se descontará cuando se confirme el pago.
+// El stock NO se descuenta aquí: se aparta por unas horas y se descuenta cuando se confirme el pago.
 // Tras registrar el pedido se envía (best effort) un correo de confirmación con Resend.
 import { createClient } from "@supabase/supabase-js";
 import { usuarioDeLaPeticion } from "./_usuario.js";
@@ -12,6 +12,7 @@ import { UUID, normalizarVarianteId, llaveLinea, cargarVariantes, resolverLinea 
 import { validarDireccion } from "./_direccion.js";
 import { calcularMayoreo } from "../src/utils/mayoreo.js";
 import { consultarCupon, normalizarCodigo } from "./_cupones.js";
+import { reservarStock } from "./_reserva.js";
 import {
   enviarCorreo,
   plantillaPedidoSPEI,
@@ -169,7 +170,7 @@ export default async function handler(req, res) {
         // Solo las líneas con variante llevan estas columnas: los productos simples se insertan igual que antes
         ...(r.variante ? { variante_id: r.variante.id, variante_nombre: r.variante.nombre } : {}),
       });
-      lineasCorreo.push({ nombre: r.titulo, cantidad: it.cantidad, precio_unitario: precioUnitario });
+      lineasCorreo.push({ producto_id: it.producto_id, variante_id: r.variante?.id, nombre: r.titulo, cantidad: it.cantidad, precio_unitario: precioUnitario });
     }
 
     if (problemas.length) {
@@ -214,16 +215,31 @@ export default async function handler(req, res) {
     if (!pedido) throw new Error("No se pudo generar un folio único");
 
     // 4) Inserta las partidas; si falla, elimina el pedido para no dejarlo huérfano
+    const revertir = async () => {
+      const { error } = await supabase.from("pedidos").delete().eq("id", pedido.id);
+      if (error) console.error("crear-pedido: no se pudo revertir el pedido", pedido.id, error);
+    };
     const { error: errItems } = await supabase
       .from("pedido_items")
       .insert(lineas.map((l) => ({ pedido_id: pedido.id, ...l })));
     if (errItems) {
-      const { error: errBorrado } = await supabase.from("pedidos").delete().eq("id", pedido.id);
-      if (errBorrado) console.error("crear-pedido: no se pudo revertir el pedido", pedido.id, errBorrado);
+      await revertir();
       throw errItems;
     }
 
-    // 5) El stock NO se descuenta todavía: se hará al confirmar el pago
+    // 5) Valida y aparta el stock en una sola transacción. El descuento se hará al confirmar el pago
+    let faltante;
+    try {
+      faltante = await reservarStock(supabase, pedido.id, "spei",
+        lineasCorreo.map((l) => ({ producto_id: l.producto_id, variante_id: l.variante_id, titulo: l.nombre })));
+    } catch (e) {
+      await revertir();
+      throw e;
+    }
+    if (faltante) {
+      await revertir();
+      throw new ErrorPedido(409, `Cambió el inventario: ${faltante}. Revisa tu carrito.`);
+    }
 
     // 6) Correo de confirmación (best effort): cualquier fallo se registra y NO afecta al pedido ya creado.
     //    Se espera (await) porque Vercel congela la función en cuanto se envía la respuesta.

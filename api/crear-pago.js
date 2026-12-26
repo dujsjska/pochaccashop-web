@@ -7,6 +7,7 @@ import { validarDireccion, resumenEnvio } from "./_direccion.js";
 import { calcularMayoreo } from "../src/utils/mayoreo.js";
 import { consultarCupon, normalizarCodigo } from "./_cupones.js";
 import { buscarPedidoPendiente } from "./_pedidoPendiente.js";
+import { reservarStock } from "./_reserva.js";
 import { ErrorNoAplica, leerOrden, sinCuerpo } from "./_mp.js";
 
 const ENVIO_GRATIS = 1500;
@@ -285,6 +286,20 @@ export default async function handler(req, res) {
     if (errItems) {
       await revertir();
       throw errItems;
+    }
+
+    // Validación atómica y apartado antes de crear la orden de cobro; también renueva al reintentar
+    let faltante;
+    try {
+      faltante = await reservarStock(supabase, pedido.id, "tarjeta",
+        lineas.map((l) => ({ producto_id: l.producto_id, variante_id: l.variante_id, titulo: l._nombre })));
+    } catch (e) {
+      await revertir();
+      throw e;
+    }
+    if (faltante) {
+      await revertir();
+      throw new ErrorPedido(409, `Cambió el inventario: ${faltante}. Revisa tu carrito.`);
     }
 
     let base;
