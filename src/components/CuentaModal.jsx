@@ -364,7 +364,7 @@ function PanelMarca({ conSesion }) {
 
       {/* Mascota grande, anclada a la base del panel */}
       {imgOk ? (
-        <img src="/pochacco-login.png" alt=""
+        <img src="/pochacco-login.webp" alt=""
           className="pointer-events-none absolute bottom-0 left-0 z-10 w-[84%] max-w-[380px] translate-x-[6%] select-none object-contain object-bottom drop-shadow-[0_12px_18px_rgba(0,0,0,0.35)] lg:translate-x-[10%]"
           draggable={false} onError={() => setImgOk(false)} />
       ) : (
