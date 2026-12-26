@@ -1,42 +1,32 @@
 // src/App.jsx
 import { useState, useEffect, useLayoutEffect, useRef } from "react";
-import { Truck, CreditCard, PackageCheck, RefreshCw, CheckCircle2 } from "lucide-react";
-import PromocionesSection from "./PromocionesSection";
 import { AuthProvider, useAuth } from "./context/AuthContext";
 import CuentaModal from "./components/CuentaModal";
 import ConfiguracionPage from "./components/ConfiguracionPage";
 import HeaderBar from "./components/HeaderBar";
 import SelectorUbicacion from "./components/SelectorUbicacion";
-import HeroCampanas from "./components/HeroCampanas";
-import CategoriasGrid from "./components/CategoriasGrid";
 import CatalogoSection from "./components/CatalogoSection";
-import { Modal } from "./components/VistaRapidaModal";
 import ProductoDetallePage from "./components/ProductoDetallePage";
 import ListaRegalos from "./components/ListaRegalos";
 import PromocionPage from "./components/PromocionPage";
 import MasVendidosPage from "./components/MasVendidosPage";
-import useRuta, { rutaCategoria, rutaProducto, alClicEnlace, rutaPromocion, RUTA_CONFIGURACION, RUTA_REGALOS, RUTA_CARRITO, RUTA_MAS_VENDIDOS, rutaMasVendidos } from "./hooks/useRuta";
+import useRuta, { rutaCategoria, rutaProducto, rutaPromocion, RUTA_CONFIGURACION, RUTA_REGALOS, RUTA_CARRITO, RUTA_MAS_VENDIDOS, rutaMasVendidos } from "./hooks/useRuta";
 import { AvisoPago } from "./components/CarritoResumen";
 import useCheckout from "./hooks/useCheckout";
 import useProductos, { cantidadEnCarrito, llaveCarrito } from "./hooks/useProductos";
 import useListaRegalos from "./hooks/useListaRegalos";
 import useCarritoEstado from "./hooks/useCarritoEstado";
 import CarritoPage from "./components/CarritoPage";
-import { ENVIO_GRATIS, CLAVE_CARRITO, CONTACTO, POLITICAS, leerCarrito } from "./config/tienda";
-
-function DatosContacto() {
-  const enlaces = [
-    CONTACTO.whatsapp && ["WhatsApp", `https://wa.me/${CONTACTO.whatsapp}`],
-    CONTACTO.correo && [CONTACTO.correo, `mailto:${CONTACTO.correo}`],
-    CONTACTO.mercadoLibre && ["Tienda en Mercado Libre", CONTACTO.mercadoLibre],
-  ].filter(Boolean);
-  if (!enlaces.length) return <p>Encuéntranos en Mercado Libre como <b>POCHACCA2013</b>.</p>;
-  return (
-    <div className="flex flex-wrap justify-center gap-3">
-      {enlaces.map(([texto, url]) => <a key={url} href={url} target="_blank" rel="noreferrer" className="font-semibold underline">{texto}</a>)}
-    </div>
-  );
-}
+import { CLAVE_CARRITO, leerCarrito } from "./config/tienda";
+import BarraAnuncio from "./tienda/BarraAnuncio";
+import AvisoVariantes from "./tienda/AvisoVariantes";
+import InicioVista from "./tienda/InicioVista";
+import MigasCategoria from "./tienda/MigasCategoria";
+import SeccionesInfo from "./tienda/SeccionesInfo";
+import PiePagina from "./tienda/PiePagina";
+import ModalPolitica from "./tienda/ModalPolitica";
+import Toast from "./tienda/Toast";
+import useMenuPrincipal from "./tienda/useMenuPrincipal";
 
 function Tienda() {
   const { user, perfil, cargando, getToken, cerrarSesion } = useAuth();
@@ -176,39 +166,14 @@ function Tienda() {
   const enMasVendidos = ruta.vista === "mas-vendidos";
   const irMasVendidos = () => irA(RUTA_MAS_VENDIDOS);
 
-  // Pestaña activa del menú: depende de la vista y, al desplazarse, de la sección que se está viendo
-  const [seccion, setSeccion] = useState(""); // "", "catalogo" o "contacto"
-  useEffect(() => {
-    const medir = () => {
-      // Una sección oculta (hidden) no tiene cajas y no cuenta
-      const arriba = (ref) => (ref.current?.getClientRects().length ? ref.current.getBoundingClientRect().top : Infinity);
-      const alto = window.innerHeight;
-      if (window.scrollY > 0 && arriba(contacto) < alto * 0.7) setSeccion("contacto");
-      else if (arriba(catalogo) < Math.max(220, alto * 0.4)) setSeccion("catalogo");
-      else setSeccion("");
-    };
-    medir();
-    window.addEventListener("scroll", medir, { passive: true });
-    window.addEventListener("resize", medir);
-    return () => { window.removeEventListener("scroll", medir); window.removeEventListener("resize", medir); };
-  }, [ruta, estado]);
-  const enContacto = seccion === "contacto";
-  const enProductos = !enContacto && (["categoria", "producto", "promocion"].includes(ruta.vista) || (ruta.vista === "inicio" && seccion === "catalogo"));
-  const menu = [
-    ["Inicio", irInicio, ruta.vista === "inicio" && !seccion],
-    ["Productos", irCatalogo, enProductos],
-    ["Más vendidos", irMasVendidos, !enContacto && enMasVendidos],
-    [regalos ? `Regalos (${regalos})` : "Regalos", irRegalos, !enContacto && enRegalos],
-    ["Contacto", irContacto, enContacto],
-  ];
+  const menu = useMenuPrincipal({ ruta, estado, catalogo, contacto, regalos, irInicio, irCatalogo, irMasVendidos, irRegalos, irContacto });
 
   return (
     <div className="min-h-screen text-slate-900" style={{ background: "#F3F6FB", fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif" }}>
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');`}</style>
 
-      <div className="bg-slate-900 px-3 py-2 text-center text-xs font-medium text-white">
-        Envíos a todo México • <span className="text-amber-300">+10,000 ventas nos respaldan</span> • Compra 100% segura
-      </div>
+
+      <BarraAnuncio />
 
       <HeaderBar
         user={user}
@@ -229,28 +194,20 @@ function Tienda() {
       {checkout.avisoPago && <AvisoPago aviso={checkout.avisoPago} cerrar={() => checkout.setAvisoPago(null)} />}
 
       {/* El carrito tiene su propia pantalla de error */}
-      {errorVariantes && !enCarrito && !enConfiguracion && (
-        <div role="alert" className="mx-auto mt-4 flex max-w-3xl flex-wrap items-center justify-center gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-center text-sm text-amber-900">
-          <p>No pudimos cargar las opciones de los productos (color, modelo, talla). Puedes ver el catálogo, pero para comprar hay que reintentar.</p>
-          <button type="button" onClick={recargar} disabled={estado === "cargando"} className="rounded-full bg-slate-900 px-4 py-2 font-bold text-white disabled:opacity-50">
-            {estado === "cargando" ? "Reintentando…" : "Reintentar"}
-          </button>
-        </div>
-      )}
+      {errorVariantes && !enCarrito && !enConfiguracion && <AvisoVariantes estado={estado} recargar={recargar} />}
 
-      <div hidden={ruta.vista !== "inicio"}>
-        <HeroCampanas productos={productos} onElegir={elegirCategoria} onVer={irCatalogo} envioGratis={ENVIO_GRATIS} />
-        <PromocionesSection productos={productos} activa={promo} onElegir={elegirPromo} onAbrirCampana={abrirCampana} subtotal={subtotal} envioGratis={ENVIO_GRATIS} />
-        <CategoriasGrid productos={productos} onElegir={elegirCategoria} />
-      </div>
+      <InicioVista
+        oculto={ruta.vista !== "inicio"}
+        productos={productos}
+        promo={promo}
+        subtotal={subtotal}
+        onElegirCategoria={elegirCategoria}
+        onVerCatalogo={irCatalogo}
+        onElegirPromo={elegirPromo}
+        onAbrirCampana={abrirCampana}
+      />
 
-      {ruta.vista === "categoria" && (
-        <nav aria-label="Ruta de navegación" className="mx-auto flex max-w-7xl items-center gap-2 px-4 pt-4 text-sm text-slate-500">
-          <a href="/" onClick={(e) => alClicEnlace(e, irInicio)} className="font-bold text-blue-800 hover:underline">Inicio</a>
-          <span aria-hidden="true">/</span>
-          <span aria-current="page">{ruta.valor}</span>
-        </nav>
-      )}
+      {ruta.vista === "categoria" && <MigasCategoria categoria={ruta.valor} onInicio={irInicio} />}
 
       {/* Se oculta (no se desmonta) para que "Atrás" regrese al mismo punto */}
       <div hidden={ruta.vista === "producto" || enPromocion || enConfiguracion || enRegalos || enCarrito || enMasVendidos}>
@@ -349,69 +306,14 @@ function Tienda() {
       )}
 
       {/* Secciones informativas: ocultas en Configuración y Carrito */}
-      <div hidden={enConfiguracion || enCarrito}>
-        <section className="mx-auto max-w-3xl px-4 py-12 text-center">
-          <h2 className="text-2xl font-extrabold">Sobre PochaccaShop</h2>
-          <p className="mt-3 leading-relaxed text-slate-600">PochaccaShop nace de la trayectoria de POCHACCA2013, nuestra tienda MercadoLíder Gold con más de 10,000 ventas. Esa experiencia atendiendo clientes en México es la base de nuestro compromiso: variedad de productos útiles, calidad y atención en cada pedido.</p>
-        </section>
+      <SeccionesInfo oculto={enConfiguracion || enCarrito} contactoRef={contacto} />
 
-        <section className="bg-lime-100">
-          <div className="mx-auto grid max-w-7xl gap-6 px-4 py-8 text-center sm:grid-cols-2 lg:grid-cols-4">
-            {[[Truck, "Información de envíos", "Envíos rápidos y rastreables a todo el país."],
-              [CreditCard, "Información de pagos", "Múltiples métodos de pago 100% protegidos."],
-              [PackageCheck, "Información de compra", "Respaldo de +10,000 ventas concretadas."],
-              [RefreshCw, "Información de cambios", "Garantía y atención directa en cada pedido."]].map(([Icono, titulo, texto]) => (
-              <div key={titulo}>
-                <Icono size={32} className="mx-auto text-blue-800" />
-                <h3 className="mt-2 font-extrabold">{titulo}</h3>
-                <p className="text-sm text-slate-700">{texto}</p>
-              </div>
-            ))}
-          </div>
-        </section>
-
-        <section ref={contacto} className="scroll-mt-44 px-4 py-10 text-center sm:scroll-mt-32">
-          <h2 className="mb-2 text-2xl font-extrabold">Contacto</h2>
-          <p className="mb-3 text-slate-600">¿Dudas sobre un producto o tu pedido? Con gusto te atendemos.</p>
-          <DatosContacto />
-        </section>
-      </div>
-
-      <footer className="bg-slate-900 text-slate-300">
-        <div className="mx-auto grid max-w-7xl gap-8 px-4 py-10 text-sm md:grid-cols-4">
-          <div>
-            <p className="text-xl font-extrabold text-white">Pochacca<span className="text-amber-400">Shop</span></p>
-            <p className="mt-2">Tienda multidepartamento respaldada por POCHACCA2013.</p>
-          </div>
-          <div>
-            <h3 className="mb-2 font-bold text-white">Enlaces</h3>
-            {menu.map(([t, accion]) => <button key={t} onClick={accion} className="block py-1 hover:text-amber-400">{t}</button>)}
-          </div>
-          <div>
-            <h3 className="mb-2 font-bold text-white">Políticas</h3>
-            {Object.keys(POLITICAS).map((t) => <button key={t} onClick={() => setPolitica(t)} className="block py-1 text-left hover:text-amber-400">{t}</button>)}
-          </div>
-          <div className="text-left">
-            <h3 className="mb-2 font-bold text-white">Medios de contacto</h3>
-            <DatosContacto />
-          </div>
-        </div>
-        <p className="border-t border-slate-700 py-4 text-center text-xs">© {new Date().getFullYear()} PochaccaShop. Todos los derechos reservados.</p>
-      </footer>
+      <PiePagina menu={menu} onPolitica={setPolitica} />
 
       {cuentaAbierta && <CuentaModal cerrar={cerrarCuenta} />}
-      {politica && (
-        <Modal cerrar={() => setPolitica(null)}>
-          <div className="p-8">
-            <h3 className="mb-3 text-xl font-extrabold">{politica}</h3>
-            <p className="text-slate-600">{POLITICAS[politica]}</p>
-          </div>
-        </Modal>
-      )}
+      {politica && <ModalPolitica politica={politica} cerrar={() => setPolitica(null)} />}
 
-      <div aria-live="polite" className="pointer-events-none fixed bottom-4 left-4 right-4 z-50 flex justify-center">
-        {toast && <div className="flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-3 text-sm text-white shadow-lg"><CheckCircle2 size={18} className="text-amber-400" />{toast}</div>}
-      </div>
+      <Toast toast={toast} />
     </div>
   );
 }
