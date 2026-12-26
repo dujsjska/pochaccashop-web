@@ -5,7 +5,7 @@ import { usuarioDeLaPeticion } from "./_usuario.js";
 import { cargarVariantes, resolverLinea } from "./_variantes.js";
 import { validarDireccion, resumenEnvio } from "./_direccion.js";
 import { calcularMayoreo } from "../src/utils/mayoreo.js";
-import { consultarCupon, normalizarCodigo } from "./_cupones.js";
+import { consultarCupon, normalizarCodigo, rechazoDeBase } from "./_cupones.js";
 import { buscarPedidoPendiente } from "./_pedidoPendiente.js";
 import { reservarStock } from "./_reserva.js";
 import { cambioDeTotal } from "./_total.js";
@@ -227,7 +227,7 @@ export default async function handler(req, res) {
 
     let descuentoC = 0;
     if (cupon_codigo) {
-      const cupon = await consultarCupon(supabase, cupon_codigo, subtotalC / 100, { usoPropio: Boolean(previo) });
+      const cupon = await consultarCupon(supabase, cupon_codigo, subtotalC / 100, { usuario: user_id, pedidoPropio: previo?.id });
       if (!cupon.valido) throw new ErrorPedido(422, cupon.mensaje);
       descuentoC = aCentavos(cupon.descuento);
     }
@@ -276,8 +276,9 @@ export default async function handler(req, res) {
         .select("id, folio")
         .single();
       if (!error) { pedido = data; break; }
-      // El trigger de la base rechaza el pedido si el cupón se agotó justo ahora
-      if (error.message?.includes("CUPON_NO_DISPONIBLE")) throw new ErrorPedido(422, "Tu cupón se agotó o dejó de estar disponible. Quítalo o usa otro.");
+      // El trigger de la base rechaza el pedido si el cupón se agotó o el cliente llegó a su límite
+      const sinCupon = rechazoDeBase(error);
+      if (sinCupon) throw new ErrorPedido(422, sinCupon);
       if (error.code !== "23505") throw error;
     }
     if (!pedido) throw new Error("No se pudo generar un folio único");

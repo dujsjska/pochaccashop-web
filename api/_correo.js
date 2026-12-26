@@ -238,12 +238,16 @@ function aTexto({ saludo, intro, folio, items, subtotal, envio, total, etiquetaT
 
 const primerNombre = (n) => texto(n).split(" ")[0] || "";
 
+// Solo los pedidos con cupón se cancelan solos (expirar_pedidos_pendientes en la base)
+const PLAZO_CUPON = "Tienes 24 horas para transferir. Si no recibimos tu pago, el pedido se cancela y tu cupón se libera.";
+
 /** Correo al registrar un pedido pagado por transferencia SPEI. Devuelve { subject, html, text }. */
 export function plantillaPedidoSPEI({ folio, nombre, items, subtotal, envio, total, spei, descuento, cupon }) {
   const hola = primerNombre(nombre) ? `¡Hola ${esc(primerNombre(nombre))}!` : "¡Hola!";
   const cuerpo = `
     <h1 class="h1" style="margin:0 0 8px;font-size:24px;color:${C.azul};">${hola} Recibimos tu pedido</h1>
     <p style="margin:0;">Para completarlo, realiza tu transferencia SPEI. Tu pedido se procesará cuando confirmemos el pago.</p>
+    ${cupon ? `<p style="margin:10px 0 0;font-weight:700;">${PLAZO_CUPON}</p>` : ""}
     ${bloqueFolio(folio)}
     ${bloqueSPEI({ spei, folio, total })}
     <h2 style="margin:26px 0 0;font-size:16px;color:${C.azul};">Resumen de tu pedido</h2>
@@ -269,7 +273,7 @@ export function plantillaPedidoSPEI({ folio, nombre, items, subtotal, envio, tot
     }),
     text: aTexto({
       saludo: primerNombre(nombre) ? `¡Hola ${primerNombre(nombre)}!` : "¡Hola!",
-      intro: "Recibimos tu pedido. Realiza tu transferencia SPEI para completarlo.",
+      intro: `Recibimos tu pedido. Realiza tu transferencia SPEI para completarlo.${cupon ? ` ${PLAZO_CUPON}` : ""}`,
       folio,
       items,
       subtotal,

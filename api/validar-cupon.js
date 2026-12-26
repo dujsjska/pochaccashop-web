@@ -2,6 +2,7 @@
 // Es solo una vista previa: NO consume usos, y crear-pedido / crear-pago vuelven a calcular todo.
 import { createClient } from "@supabase/supabase-js";
 import { consultarCupon } from "./_cupones.js";
+import { usuarioDeLaPeticion } from "./_usuario.js";
 
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
@@ -28,7 +29,9 @@ export default async function handler(req, res) {
 
   try {
     const supabase = createClient(url, llave, { auth: { persistSession: false, autoRefreshToken: false } });
-    const resultado = await consultarCupon(supabase, body.codigo, subtotal);
+    // Sin sesión también se puede previsualizar; el límite por cliente se revisa al haber token
+    const usuario = await usuarioDeLaPeticion(req, supabase);
+    const resultado = await consultarCupon(supabase, body.codigo, subtotal, { usuario });
     return res.status(200).json({ ok: true, ...resultado });
   } catch (e) {
     console.error("validar-cupon:", e);

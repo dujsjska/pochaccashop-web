@@ -278,6 +278,7 @@ export function PedidoConfirmado({ pedido, seguir, avisar }) {
           <div className="flex justify-between gap-3"><dt className="text-slate-600">Monto exacto</dt><dd className="text-right font-semibold">{mxn(pedido.total)}</dd></div>
         </dl>
         <p className="mt-3 text-xs text-slate-600">Escribe tu folio como concepto o referencia para identificar tu pago.</p>
+        {pedido.conCupon && <p className="mt-2 text-xs font-bold text-blue-900">Tienes 24 horas para transferir. Si no recibimos tu pago, el pedido se cancela y tu cupón se libera.</p>}
       </div>
 
       {enlaceWA ? (

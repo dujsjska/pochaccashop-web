@@ -11,7 +11,7 @@ const fechaCorta = (iso) => new Date(iso).toLocaleDateString("es-MX", { dateStyl
 const paraInput = (iso) => (iso ? new Date(iso).toLocaleDateString("en-CA", { timeZone: ZONA }) : ""); // AAAA-MM-DD
 const finDelDia = (dia) => `${dia}T23:59:59-06:00`; // vence al terminar ese día, hora del centro de México
 
-const VACIO = { codigo: "", tipo: "porcentaje", valor: "", minimo_compra: "", limite_usos: "100", sinLimite: false, fecha: "", sinFecha: true, activo: true };
+const VACIO = { codigo: "", tipo: "porcentaje", valor: "", minimo_compra: "", limite_usos: "100", sinLimite: false, por_cliente: "1", sinLimiteCliente: false, fecha: "", sinFecha: true, activo: true };
 
 function Interruptor({ activo, cambiar, etiqueta, disabled }) {
   return (
@@ -22,7 +22,7 @@ function Interruptor({ activo, cambiar, etiqueta, disabled }) {
   );
 }
 
-// Campos de límite y vencimiento (los usan el alta y la edición)
+// Campos de límites y vencimiento (los usan el alta y la edición)
 function Vigencia({ f, set }) {
   return (
     <>
@@ -32,6 +32,14 @@ function Vigencia({ f, set }) {
         </label>
         <label className="mt-1 flex items-center gap-2 font-normal">
           <input type="checkbox" checked={f.sinLimite} onChange={(e) => set("sinLimite", e.target.checked)} />Sin límite
+        </label>
+      </div>
+      <div className="text-sm font-semibold">
+        <label>Usos por cliente
+          <input className={`${campo} mt-1`} type="number" min="1" step="1" inputMode="numeric" disabled={f.sinLimiteCliente} value={f.sinLimiteCliente ? "" : f.por_cliente} placeholder={f.sinLimiteCliente ? "Ilimitado" : "Ej. 1"} onChange={(e) => set("por_cliente", e.target.value)} />
+        </label>
+        <label className="mt-1 flex items-center gap-2 font-normal">
+          <input type="checkbox" checked={f.sinLimiteCliente} onChange={(e) => set("sinLimiteCliente", e.target.checked)} />Sin límite por cliente
         </label>
       </div>
       <div className="text-sm font-semibold">
@@ -48,11 +56,13 @@ function Vigencia({ f, set }) {
 
 const problemaVigencia = (f) => {
   if (!f.sinLimite && !(Number.isInteger(Number(f.limite_usos)) && Number(f.limite_usos) >= 1)) return "Escribe cuántos usos tendrá o marca Sin límite.";
+  if (!f.sinLimiteCliente && !(Number.isInteger(Number(f.por_cliente)) && Number(f.por_cliente) >= 1)) return "Escribe los usos por cliente o marca Sin límite por cliente.";
   if (!f.sinFecha && !f.fecha) return "Elige la fecha de vencimiento o marca Sin fecha límite.";
   return "";
 };
 const vigencia = (f) => ({
   limite_usos: f.sinLimite ? null : Number(f.limite_usos),
+  limite_usos_por_cliente: f.sinLimiteCliente ? null : Number(f.por_cliente),
   fecha_expiracion: f.sinFecha ? null : finDelDia(f.fecha),
 });
 
@@ -64,7 +74,7 @@ export default function CuponesTab({ api, avisar }) {
   const [errorForm, setErrorForm] = useState("");
   const [creando, setCreando] = useState(false);
   const [ocupado, setOcupado] = useState(null);
-  const [edicion, setEdicion] = useState(null); // { id, limite_usos, sinLimite, fecha, sinFecha }
+  const [edicion, setEdicion] = useState(null); // { id, limite_usos, sinLimite, por_cliente, sinLimiteCliente, fecha, sinFecha }
 
   const cargar = useCallback(async () => {
     setCargando(true);
@@ -195,7 +205,10 @@ export default function CuponesTab({ api, avisar }) {
                       {c.minimo_compra != null && <p className="text-xs text-slate-500">Mínimo {mxn(c.minimo_compra)}</p>}
                     </td>
                     <td className="px-3 py-3">{c.tipo === "porcentaje" ? `${Number(c.valor)} %` : mxn(c.valor)}</td>
-                    <td className="whitespace-nowrap px-3 py-3">{c.usos_actuales} / {c.limite_usos ?? "∞"}</td>
+                    <td className="whitespace-nowrap px-3 py-3">
+                      {c.usos_actuales} / {c.limite_usos ?? "∞"}
+                      <p className="text-xs text-slate-500">Por cliente: {c.limite_usos_por_cliente ?? "∞"}</p>
+                    </td>
                     <td className="px-3 py-3">
                       {c.fecha_expiracion ? fechaCorta(c.fecha_expiracion) : "Sin caducidad"}
                       {estadoDe(c) && <span className="ml-2 rounded-full bg-red-100 px-2 py-0.5 text-xs font-bold text-red-700">{estadoDe(c)}</span>}
@@ -204,14 +217,14 @@ export default function CuponesTab({ api, avisar }) {
                       <Interruptor activo={c.activo} disabled={ocupado === c.id} etiqueta={`Activar ${c.codigo}`} cambiar={(v) => editar(c, { activo: v }, `${c.codigo} ${v ? "activado" : "desactivado"}`)} />
                     </td>
                     <td className="whitespace-nowrap px-3 py-3 text-right">
-                      <button className={btnLinea} onClick={() => setEdicion(enEdicion ? null : { id: c.id, limite_usos: c.limite_usos ?? "", sinLimite: c.limite_usos == null, fecha: paraInput(c.fecha_expiracion), sinFecha: !c.fecha_expiracion })}>{enEdicion ? "Cerrar" : "Editar"}</button>
+                      <button className={btnLinea} onClick={() => setEdicion(enEdicion ? null : { id: c.id, limite_usos: c.limite_usos ?? "", sinLimite: c.limite_usos == null, por_cliente: c.limite_usos_por_cliente ?? "", sinLimiteCliente: c.limite_usos_por_cliente == null, fecha: paraInput(c.fecha_expiracion), sinFecha: !c.fecha_expiracion })}>{enEdicion ? "Cerrar" : "Editar"}</button>
                       <button className="ml-2 rounded-xl border border-red-200 px-3 py-2 text-sm font-semibold text-red-600 hover:bg-red-50 disabled:opacity-50" disabled={ocupado === c.id} onClick={() => eliminar(c)}>Eliminar</button>
                     </td>
                   </tr>,
                   enEdicion && (
                     <tr key={`${c.id}-edicion`} className="bg-sky-50">
                       <td colSpan={6} className="px-3 py-3">
-                        <div className="grid items-start gap-3 sm:grid-cols-3">
+                        <div className="grid items-start gap-3 sm:grid-cols-2 lg:grid-cols-4">
                           <Vigencia f={edicion} set={(k, v) => setEdicion((x) => ({ ...x, [k]: v }))} />
                           <button className={`${btn} self-center`} disabled={ocupado === c.id} onClick={() => guardarEdicion(c)}>Guardar cambios</button>
                         </div>

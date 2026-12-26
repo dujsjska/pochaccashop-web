@@ -123,6 +123,14 @@ function camposCupon(c) {
       fila.limite_usos = n;
     }
   }
+  if (c.limite_usos_por_cliente !== undefined) {
+    if (vacio(c.limite_usos_por_cliente)) fila.limite_usos_por_cliente = null;
+    else {
+      const n = Number(c.limite_usos_por_cliente);
+      if (!Number.isInteger(n) || n < 1) throw fallo(400, "Los usos por cliente deben ser un entero mayor a 0.");
+      fila.limite_usos_por_cliente = n;
+    }
+  }
   if (c.fecha_expiracion !== undefined) {
     if (vacio(c.fecha_expiracion)) fila.fecha_expiracion = null;
     else {

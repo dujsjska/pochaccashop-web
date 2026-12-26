@@ -62,7 +62,7 @@ export default function useCheckout({ user, cargandoSesion, perfil, getToken, it
   const [intentoCupon, setIntentoCupon] = useState(0);
   const [respuestaCupon, setRespuestaCupon] = useState(null); // { clave, valido, descuento, mensaje }
   const subtotal = Math.round(items.reduce((s, p) => s + p.precio * p.cantidad, 0) * 100) / 100;
-  const claveCupon = `${codigoCupon}|${subtotal}|${intentoCupon}`;
+  const claveCupon = `${codigoCupon}|${subtotal}|${intentoCupon}|${user?.id ?? ""}`;
   const cuponVigente = codigoCupon && respuestaCupon?.clave === claveCupon ? respuestaCupon : null;
   const cuponRevisando = Boolean(codigoCupon) && subtotal > 0 && !cuponVigente;
   const descuento = cuponVigente?.valido ? cuponVigente.descuento : 0;
@@ -73,9 +73,10 @@ export default function useCheckout({ user, cargandoSesion, perfil, getToken, it
     (async () => {
       let r;
       try {
+        const token = user ? await getToken() : null; // para revisar el límite de usos por cliente
         const resp = await fetch("/api/validar-cupon", {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
           body: JSON.stringify({ codigo: codigoCupon, subtotal }),
           signal: control.signal,
         });
@@ -285,7 +286,7 @@ export default function useCheckout({ user, cargandoSesion, perfil, getToken, it
 
       const totalServidor = Number(data.total);
       guardar(CLAVE_PEDIDOS, [...leer(CLAVE_PEDIDOS, []), { folio: data.folio, total: totalServidor, fecha: new Date().toLocaleDateString("es-MX") }]);
-      setPedidoCreado({ folio: data.folio, total: totalServidor, nombre });
+      setPedidoCreado({ folio: data.folio, total: totalServidor, nombre, conCupon: Boolean(codigoCupon) });
       setCarrito((c) => sinLlaves(c, llaves));
       quitarCupon();
       // La dirección capturada era solo para este pedido
