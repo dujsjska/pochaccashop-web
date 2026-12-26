@@ -42,7 +42,7 @@ function Tienda() {
   const { user, perfil, getToken, cerrarSesion } = useAuth();
   const [busqueda, setBusqueda] = useState("");
   const [carrito, setCarrito] = useState(leerCarrito); // { llave: cantidad } · llave = producto_id o producto_id:variante_id
-  const { productos, estado, recargar } = useProductos();
+  const { productos, estado, errorVariantes, recargar } = useProductos();
   const { cantidadTotal: regalos } = useListaRegalos();
   const [toast, setToast] = useState("");
   const catalogo = useRef(null);
@@ -101,6 +101,7 @@ function Tienda() {
   // `v` = variante elegida (solo la página de detalle la conoce). Un producto con variantes nunca se agrega
   // "a secas" desde tarjetas o vista rápida: se manda al detalle para que elija opción.
   const agregar = (p, n = 1, v = null) => {
+    if (p.variantesSinConfirmar) return setToast(`No pudimos confirmar las opciones de ${p.nombre}. Reintenta en un momento.`);
     if (p.variantes?.length && !v) {
       setToast(`Elige una opción de ${p.nombre}`);
       return verProducto(p);
@@ -121,6 +122,7 @@ function Tienda() {
   };
   // Primero se agrega (el carrito local sobrevive a la redirección de Google) y luego se abre el carrito
   const comprarAhora = (p, n, v = null) => {
+    if (p.variantesSinConfirmar) return agregar(p, n, v); // solo avisa
     if (p.variantes?.length && !v) return agregar(p, n, v); // pide elegir opción en lugar de abrir el carrito
     if (n > 0) agregar(p, n, v);
     carritoEstado.marcar(llaveCarrito(p.id, v?.id)); // "Comprar ahora" siempre incluye esa línea
@@ -225,6 +227,16 @@ function Tienda() {
       />
 
       {checkout.avisoPago && <AvisoPago aviso={checkout.avisoPago} cerrar={() => checkout.setAvisoPago(null)} />}
+
+      {/* El carrito tiene su propia pantalla de error */}
+      {errorVariantes && !enCarrito && !enConfiguracion && (
+        <div role="alert" className="mx-auto mt-4 flex max-w-3xl flex-wrap items-center justify-center gap-3 rounded-2xl border border-amber-300 bg-amber-50 px-4 py-3 text-center text-sm text-amber-900">
+          <p>No pudimos cargar las opciones de los productos (color, modelo, talla). Puedes ver el catálogo, pero para comprar hay que reintentar.</p>
+          <button type="button" onClick={recargar} disabled={estado === "cargando"} className="rounded-full bg-slate-900 px-4 py-2 font-bold text-white disabled:opacity-50">
+            {estado === "cargando" ? "Reintentando…" : "Reintentar"}
+          </button>
+        </div>
+      )}
 
       <div hidden={ruta.vista !== "inicio"}>
         <HeroCampanas productos={productos} onElegir={elegirCategoria} onVer={irCatalogo} envioGratis={ENVIO_GRATIS} />

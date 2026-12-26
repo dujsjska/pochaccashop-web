@@ -90,7 +90,7 @@ function Precio({ linea }) {
  */
 export default function CarritoPage({ carrito, estado, sinCatalogo, checkout, onVerProducto, onIrCatalogo, onIrRegalos, onReintentar, avisar }) {
   const {
-    items, itemsSeleccionados, noDisponibles, lineasGuardadas,
+    sinConfirmar, items, itemsSeleccionados, noDisponibles, lineasGuardadas,
     piezasSeleccionadas, subtotal, ahorro, envio, total,
     seleccionados, todosMarcados, alternarSeleccion, seleccionarTodos,
     cambiarCantidad, eliminar, guardarParaDespues, moverAlCarrito, eliminarGuardado,
@@ -110,10 +110,10 @@ export default function CarritoPage({ carrito, estado, sinCatalogo, checkout, on
   if (sinCatalogo && estado === "cargando") {
     return <p className="flex items-center justify-center gap-2 py-24 text-slate-500"><Loader2 size={18} className="animate-spin" />Cargando tu carrito…</p>;
   }
-  if (sinCatalogo && estado === "error") {
+  if ((sinCatalogo && estado === "error") || sinConfirmar) {
     return (
-      <div className="py-24 text-center">
-        <p className="mb-4 text-slate-600">No pudimos cargar los productos. Tu carrito sigue guardado.</p>
+      <div role="alert" className="px-4 py-24 text-center">
+        <p className="mb-4 text-slate-600">{sinConfirmar ? "No pudimos cargar las opciones de los productos." : "No pudimos cargar los productos."} Tu carrito sigue guardado.</p>
         <button type="button" className={btn} onClick={onReintentar}>Reintentar</button>
       </div>
     );

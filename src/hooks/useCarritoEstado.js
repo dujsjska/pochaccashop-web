@@ -91,26 +91,32 @@ export default function useCarritoEstado({ carrito, setCarrito, productos }) {
     return () => window.removeEventListener("storage", alCambiar);
   }, [setCarrito]);
 
+  // Sin las variantes no se puede saber qué es cada línea ni cuánto cuesta: no se resuelve ninguna
+  // (el carrito guardado no se toca) para no marcarlas como "ya no disponibles" ni cobrarlas mal.
+  const sinConfirmar = productos.some((p) => p.variantesSinConfirmar);
+  const porResolver = sinConfirmar ? [] : productos;
+
   // Una línea por producto simple y una por cada variante en el carrito
-  const items = productos.flatMap((p) => {
+  const items = porResolver.flatMap((p) => {
     const candidatas = p.variantes?.length ? p.variantes.map((v) => [v, cantidadEnCarrito(carrito, p, v)]) : [[null, cantidadEnCarrito(carrito, p)]];
     return candidatas.filter(([, c]) => c > 0).map(([v, c]) => lineaCarrito(p, v, c));
   });
 
   // Llaves del carrito que hoy no se pueden comprar (solo se sabe con el catálogo cargado)
   const visibles = new Set(items.map((x) => x.llave));
-  const noDisponibles = productos.length === 0 ? [] : Object.entries(carrito)
+  const noDisponibles = porResolver.length === 0 ? [] : Object.entries(carrito)
     .filter(([llave, n]) => aCantidad(n) > 0 && !visibles.has(llave))
     .map(([llave, n]) => resolverLlave(llave, aCantidad(n), productos));
 
-  const lineasGuardadas = productos.length === 0 ? [] : Object.entries(guardados).map(([llave, n]) => resolverLlave(llave, n, productos));
+  const lineasGuardadas = porResolver.length === 0 ? [] : Object.entries(guardados).map(([llave, n]) => resolverLlave(llave, n, productos));
 
   const fuera = new Set(excluidos);
   const itemsSeleccionados = items.filter((x) => !fuera.has(x.llave));
   const seleccionados = new Set(itemsSeleccionados.map((x) => x.llave));
   const todosMarcados = items.length > 0 && seleccionados.size === items.length;
 
-  const piezas = items.reduce((s, p) => s + p.cantidad, 0);
+  // El contador del header conserva las piezas guardadas aunque no se puedan resolver
+  const piezas = sinConfirmar ? Object.values(carrito).reduce((s, n) => s + aCantidad(n), 0) : items.reduce((s, p) => s + p.cantidad, 0);
   const piezasSeleccionadas = itemsSeleccionados.reduce((s, p) => s + p.cantidad, 0);
   // Redondeo a centavos para que los decimales del mayoreo no afecten el umbral de envío gratis
   const subtotal = Math.round(itemsSeleccionados.reduce((s, p) => s + p.precio * p.cantidad, 0) * 100) / 100;
@@ -146,7 +152,7 @@ export default function useCarritoEstado({ carrito, setCarrito, productos }) {
   };
 
   return {
-    items, itemsSeleccionados, noDisponibles, lineasGuardadas,
+    sinConfirmar, items, itemsSeleccionados, noDisponibles, lineasGuardadas,
     piezas, piezasSeleccionadas, subtotal, ahorro, envio, total,
     seleccionados, todosMarcados, marcar, alternarSeleccion, seleccionarTodos,
     cambiarCantidad, eliminar, guardarParaDespues, moverAlCarrito, eliminarGuardado,

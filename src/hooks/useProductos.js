@@ -74,6 +74,8 @@ export function cantidadEnCarrito(carrito, p, v = null) {
 // Stock disponible = stock total - lo que ya está en el carrito. Devuelve etiqueta y estado del botón.
 // `p` puede ser un producto o una variante: solo se usa `.stock`.
 export function infoStock(p, enCarrito) {
+  // No se sabe si tiene opciones: ni "Disponible" ni "Agotado", y no se puede agregar
+  if (p.variantesSinConfirmar) return { disp: 0, agotado: false, sinConfirmar: true, texto: "Por confirmar", clase: "bg-slate-200 text-slate-600", punto: "bg-slate-400" };
   const disp = Math.max(0, p.stock - enCarrito);
   if (disp === 0) return { disp, agotado: true, texto: "Agotado", clase: "bg-slate-200 text-slate-600", punto: "bg-slate-400" };
   if (disp > 5) return { disp, agotado: false, texto: "Disponible", clase: "bg-lime-100 text-lime-800", punto: "bg-lime-600" };
@@ -81,8 +83,8 @@ export function infoStock(p, enCarrito) {
   return { disp, agotado: false, texto, clase: "bg-amber-100 text-amber-800", punto: "bg-amber-500" };
 }
 
-// Variantes activas de todos los productos. Si falla (p. ej. aún no existe la tabla), el catálogo
-// sigue funcionando sin variantes en lugar de romperse.
+// Variantes activas de todos los productos. Devuelve null si no se pudieron cargar: no es lo mismo
+// que [] (nadie tiene variantes). El catálogo se sigue mostrando, pero sin permitir comprar.
 async function cargarVariantesActivas(signal) {
   try {
     const { data, error } = await supabase
@@ -93,8 +95,9 @@ async function cargarVariantesActivas(signal) {
       .abortSignal(signal);
     if (error) throw error;
     return data ?? [];
-  } catch {
-    return [];
+  } catch (e) {
+    if (!signal.aborted) console.error("No se pudieron cargar las variantes:", e);
+    return null;
   }
 }
 
@@ -133,6 +136,7 @@ export default function useProductos() {
   const [productos, setProductos] = useState([]);
   const [estado, setEstado] = useState("cargando"); // cargando | listo | error
   const [intento, setIntento] = useState(0);
+  const [errorVariantes, setErrorVariantes] = useState(false); // catálogo cargado, variantes no
 
   useEffect(() => {
     if (!supabase) { setEstado("error"); return; }
@@ -152,9 +156,11 @@ export default function useProductos() {
         ]);
         const { data, error } = resp;
         if (error) throw error;
+        if (control.signal.aborted) return;
 
+        const fallaron = filasVariantes === null;
         const porProducto = new Map();
-        for (const v of filasVariantes) {
+        for (const v of filasVariantes ?? []) {
           const k = String(v.producto_id);
           if (!porProducto.has(k)) porProducto.set(k, []);
           porProducto.get(k).push(v);
@@ -162,8 +168,10 @@ export default function useProductos() {
         setProductos(
           (data ?? [])
             .map((f, i) => conVariantes(filaAProducto(f, i), porProducto.get(String(f.id))))
-            .filter((p) => p.id && p.nombre && p.precio > 0),
+            .filter((p) => p.id && p.nombre && p.precio > 0)
+            .map((p) => (fallaron ? { ...p, variantesSinConfirmar: true } : p)),
         );
+        setErrorVariantes(fallaron);
         setEstado("listo");
       } catch (e) {
         if (!control.signal.aborted) setEstado("error");
@@ -181,5 +189,5 @@ export default function useProductos() {
     [productos, calificaciones],
   );
 
-  return { productos: conCalificacion, estado, recargar };
+  return { productos: conCalificacion, estado, errorVariantes, recargar };
 }

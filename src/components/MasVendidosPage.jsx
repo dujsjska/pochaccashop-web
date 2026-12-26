@@ -46,7 +46,7 @@ function precioTarjeta(p) {
 
 function Tarjeta({ p, puesto, datos, onVer, className = "" }) {
   const { precio, antes, desde } = precioTarjeta(p);
-  const agotado = p.stock <= 0;
+  const agotado = !p.variantesSinConfirmar && p.stock <= 0; // sin variantes cargadas el stock base no dice nada
   return (
     <a
       href={rutaProducto(p.id)}

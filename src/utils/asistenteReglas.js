@@ -42,6 +42,7 @@ function leerProducto(p) {
     antes: Number(p.antes) > precio ? Number(p.antes) : null,
     stock: Math.max(0, Math.floor(Number(p.stock) || 0)),
     variantes,
+    sinConfirmar: Boolean(p.variantesSinConfirmar),
     escalones: normalizarEscalones(p.precios_mayoreo),
     caja: normalizarPiezasPorCaja(p.piezas_por_caja),
     desc: String(p.desc ?? p.descripcion ?? "").trim(),
@@ -175,6 +176,8 @@ export function responderPregunta(pregunta, productoActual) {
     if (k === "envios") return respuesta(k, textoEnvios(p));
     if (k === "pagos") return respuesta(k, textoPagos());
     if (!p) return escalar(`Abre la página del producto y pregúntame ahí para darte el dato exacto. Si prefieres, ${OFRECER.toLowerCase()}`, k);
+    // Sin las variantes no se puede afirmar existencias, opciones ni precios
+    if (p.sinConfirmar && k !== "caracteristicas") return respuesta(k, "Ahora no pude cargar las opciones de este producto, así que no puedo confirmar precio ni existencias. Reintenta en un momento.");
     if (k === "mayoreo") return respuestaMayoreo(q, p);
     if (k === "caracteristicas") return respuestaCaracteristicas(q, p);
     if (k === "stock") return respuesta(k, textoStock(q, p));

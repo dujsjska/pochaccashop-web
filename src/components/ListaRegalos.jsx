@@ -14,6 +14,7 @@ const btnSuave = "inline-flex items-center justify-center gap-1.5 rounded-full b
 function resolver(item, productos, carrito) {
   const p = productos.find((x) => String(x.id) === item.producto_id);
   if (!p) return { ...item, estado: "no-disponible" };
+  if (p.variantesSinConfirmar) return { ...item, p, estado: "sin-confirmar" };
   const conOpciones = Boolean(p.variantes?.length);
   const v = item.variante_id ? p.variantes?.find((x) => String(x.id) === item.variante_id) ?? null : null;
   // La opción guardada ya no existe, o el producto ahora tiene opciones y no hay una elegida
@@ -84,6 +85,7 @@ function Linea({ linea, onPasar, onQuitar, onCantidad, onVerProducto }) {
           </>
         )}
         {estado === "agotado" && <p className="mt-1 text-xs font-bold text-slate-500">Agotado por ahora</p>}
+        {estado === "sin-confirmar" && <p className="mt-1 text-xs font-bold text-slate-500">Disponibilidad por confirmar</p>}
         {estado === "elegir-opcion" && <p className="mt-1 text-xs font-bold text-amber-700">Elige una opción disponible</p>}
 
         <div className="mt-2 flex flex-wrap items-center gap-2">

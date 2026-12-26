@@ -295,7 +295,7 @@ export default function ProductoDetallePage({ p, sinCatalogo, carrito, agregar, 
               {necesitaElegir && <p className="mt-2 text-sm font-semibold text-amber-800">Elige una opción para continuar.</p>}
             </div>
           )}
-          {opciones.length === 0 && modelosFoto.length > 0 && (
+          {opciones.length === 0 && !info.sinConfirmar && modelosFoto.length > 0 && (
             <div>
               <p className="text-sm text-slate-600">Modelo: <b className="text-[#0B1D3A]">{modelo?.nombre ?? "elige para ver su foto"}</b></p>
               <div className="mt-2 flex flex-wrap gap-2">
@@ -315,15 +315,15 @@ export default function ProductoDetallePage({ p, sinCatalogo, carrito, agregar, 
             </div>
           </div>
           <div aria-live="polite">{!necesitaElegir && <InsigniaStock info={info} />}</div>
-          {!necesitaElegir && !info.agotado && <Cantidad valor={cant} cambiar={setN} max={info.disp} />}
+          {!necesitaElegir && !info.agotado && !info.sinConfirmar && <Cantidad valor={cant} cambiar={setN} max={info.disp} />}
           <div className="grid gap-2">
-            <button onClick={() => { if (necesitaElegir) return; onComprar(p, info.disp > 0 ? cant : 0, variante); setN(1); }} disabled={necesitaElegir || (variante ?? p).stock <= 0} className={`${boton} bg-[#0B1D3A] text-white hover:bg-blue-900`}>
+            <button onClick={() => { if (necesitaElegir) return; onComprar(p, info.disp > 0 ? cant : 0, variante); setN(1); }} disabled={necesitaElegir || info.sinConfirmar || (variante ?? p).stock <= 0} className={`${boton} bg-[#0B1D3A] text-white hover:bg-blue-900`}>
               Comprar ahora
             </button>
-            <button onClick={() => { if (necesitaElegir) return; agregar(p, cant, variante); setN(1); }} disabled={necesitaElegir || info.agotado} className={`${boton} inline-flex items-center justify-center gap-2 bg-amber-300 text-[#0B1D3A] hover:bg-amber-200`}>
-              <ShoppingBag size={18} aria-hidden="true" />{necesitaElegir ? "Elige una opción" : info.agotado ? "Agotado" : "Agregar al carrito"}
+            <button onClick={() => { if (necesitaElegir) return; agregar(p, cant, variante); setN(1); }} disabled={necesitaElegir || info.sinConfirmar || info.agotado} className={`${boton} inline-flex items-center justify-center gap-2 bg-amber-300 text-[#0B1D3A] hover:bg-amber-200`}>
+              <ShoppingBag size={18} aria-hidden="true" />{info.sinConfirmar ? "No disponible por ahora" : necesitaElegir ? "Elige una opción" : info.agotado ? "Agotado" : "Agregar al carrito"}
             </button>
-            {piezasPorCaja && (
+            {piezasPorCaja && !info.sinConfirmar && (
               <>
                 <button onClick={() => { if (!cabeCaja) return; agregar(p, piezasPorCaja, variante); setN(1); }} disabled={!cabeCaja} className={`${boton} inline-flex items-center justify-center gap-2 border-2 border-[#0B1D3A] bg-white text-[#0B1D3A] hover:bg-sky-50`}>
                   <PackageCheck size={18} aria-hidden="true" />Agregar 1 caja ({piezasPorCaja} pzas)
@@ -337,7 +337,7 @@ export default function ProductoDetallePage({ p, sinCatalogo, carrito, agregar, 
                 )}
               </>
             )}
-            <button type="button" onClick={() => alternar(p.id, variante?.id)} disabled={necesitaElegir} aria-pressed={enLista} className={`${boton} inline-flex items-center justify-center gap-2 border-2 ${enLista ? "border-pink-400 bg-pink-50 text-pink-700" : "border-pink-200 bg-white text-[#0B1D3A] hover:bg-pink-50"}`}>
+            <button type="button" onClick={() => alternar(p.id, variante?.id)} disabled={necesitaElegir || (info.sinConfirmar && !enLista)} aria-pressed={enLista} className={`${boton} inline-flex items-center justify-center gap-2 border-2 ${enLista ? "border-pink-400 bg-pink-50 text-pink-700" : "border-pink-200 bg-white text-[#0B1D3A] hover:bg-pink-50"}`}>
               <Gift size={18} aria-hidden="true" />{enLista ? "En tu lista de regalos · Quitar" : "Guardar en lista de regalos"}
             </button>
           </div>
