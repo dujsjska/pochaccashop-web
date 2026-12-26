@@ -39,7 +39,7 @@ function diagnosticar(pedido, movimientos) {
   if (!pedido) return [aprobados.length ? "REVISAR: hay un pago aprobado sin pedido." : "Sin pedido y sin pago aprobado."];
 
   const d = [];
-  const pagado = pedido.estado === "pagado" || pedido.estado === "enviado";
+  const pagado = ["pagado", "enviado", "entregado"].includes(pedido.estado);
   if (aprobados.length && pedido.estado === "pendiente") {
     d.push("REVISAR: pago aprobado pero el pedido sigue pendiente (reenvía la notificación desde Mercado Pago).");
   }
