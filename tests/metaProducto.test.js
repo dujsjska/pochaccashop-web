@@ -1,13 +1,19 @@
-// Vistas previas de producto: metadatos y middleware.js
+// Vistas previas de producto: metadatos, función y regla de vercel.json
 import { describe, it, afterEach } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, readdirSync } from "node:fs";
 import { metaProducto, inyectarMeta } from "../src/utils/metaProducto.js";
-import middleware, { config } from "../middleware.js";
+import handler from "../api/cp.js";
 
 const indice = readFileSync(new URL("../index.html", import.meta.url), "utf8");
 const ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
-const peticion = (agente, id = ID) => new Request(`https://tienda.test/producto/${id}`, { headers: { "user-agent": agente } });
+const vercel = JSON.parse(readFileSync(new URL("../vercel.json", import.meta.url), "utf8"));
+const respuesta = () => ({
+  codigo: 0, cuerpo: "", cabeceras: {},
+  setHeader(k, v) { this.cabeceras[k.toLowerCase()] = v; },
+  status(c) { this.codigo = c; return this; },
+  send(x) { this.cuerpo = x; return this; },
+});
 
 describe("metaProducto", () => {
   it("recorta la descripción y tiene texto de respaldo", () => {
@@ -29,39 +35,51 @@ describe("metaProducto", () => {
   });
 });
 
-describe("middleware de producto", () => {
+describe("vista previa de producto (api/cp.js?og=)", () => {
   const original = globalThis.fetch;
   afterEach(() => { globalThis.fetch = original; delete process.env.SUPABASE_URL; delete process.env.SUPABASE_ANON_KEY; });
 
-  const preparar = (filas) => {
+  const pedir = async (og, filas) => {
     process.env.SUPABASE_URL = "https://db.test";
     process.env.SUPABASE_ANON_KEY = "anon";
-    globalThis.fetch = async (url) => String(url).includes("/rest/v1/")
-      ? Response.json(filas)
-      : new Response(indice, { headers: { "content-security-policy": "default-src 'self'", "content-type": "text/html" } });
+    globalThis.fetch = async (url) => (String(url).includes("/rest/v1/") ? Response.json(filas) : new Response(indice));
+    const res = respuesta();
+    await handler({ method: "GET", query: { og } }, res);
+    return res;
   };
 
-  it("solo intercepta /producto/:id", () => assert.equal(config.matcher, "/producto/:id"));
-
-  it("no toca a las personas ni ids inválidos", async () => {
-    preparar([{ nombre: "Taza" }]);
-    assert.equal(await middleware(peticion("Mozilla/5.0 Chrome/120")), undefined);
-    assert.equal(await middleware(peticion("WhatsApp/2.23", "abc")), undefined);
+  it("entrega los metadatos del producto", async () => {
+    const r = await pedir(ID, [{ nombre: "Taza", descripcion: "Bonita", imagenes: ["fotos/taza 1.webp"] }]);
+    assert.equal(r.codigo, 200);
+    assert.match(r.cabeceras["content-type"], /text\/html/);
+    assert.ok(r.cuerpo.includes("<title>Taza | PochaccaShop</title>"));
+    assert.ok(r.cuerpo.includes("https://db.test/storage/v1/object/public/productos/fotos/taza%201.webp"));
   });
 
-  it("entrega metadatos del producto al robot y conserva el CSP", async () => {
-    preparar([{ nombre: "Taza", descripcion: "Bonita", imagenes: ["fotos/taza 1.webp"] }]);
-    const r = await middleware(peticion("WhatsApp/2.23"));
-    assert.equal(r.headers.get("content-security-policy"), "default-src 'self'");
-    const html = await r.text();
-    assert.ok(html.includes("<title>Taza | PochaccaShop</title>"));
-    assert.ok(html.includes("https://db.test/storage/v1/object/public/productos/fotos/taza%201.webp"));
+  it("entrega la página general si el id es inválido o no existe", async () => {
+    assert.equal((await pedir("abc", [{ nombre: "Taza" }])).cuerpo, indice);
+    assert.equal((await pedir(ID, [])).cuerpo, indice);
+  });
+});
+
+describe("despliegue en Vercel", () => {
+  const [regla] = vercel.rewrites;
+  const robot = new RegExp(`^${regla.has[0].value}$`);
+
+  it("solo los robots de vista previa van a la función", () => {
+    assert.equal(regla.destination, "/api/cp?og=$1");
+    assert.match("WhatsApp/2.23.20 A", robot);
+    assert.match("facebookexternalhit/1.1 (+http://www.facebook.com/externalhit_uatext.php)", robot);
+    assert.doesNotMatch("Mozilla/5.0 (Windows NT 10.0) Chrome/120 Safari/537.36", robot);
   });
 
-  it("deja pasar si el producto no existe o falla la consulta", async () => {
-    preparar([]);
-    assert.equal(await middleware(peticion("WhatsApp/2.23")), undefined);
-    globalThis.fetch = async () => { throw new Error("sin red"); };
-    assert.equal(await middleware(peticion("WhatsApp/2.23")), undefined);
+  it("no usa /? tras una barra o grupo (Vercel rechaza el patrón)", () => {
+    for (const { source } of [...vercel.rewrites, ...vercel.headers]) assert.doesNotMatch(source, /\/\?($|[^)])/);
+  });
+
+  it("no pasa de las 12 funciones del plan Hobby", () => {
+    const funciones = readdirSync(new URL("../api/", import.meta.url)).filter((f) => !f.startsWith("_"));
+    assert.ok(funciones.length <= 12, funciones.join(", "));
+    assert.ok(!readdirSync(new URL("../", import.meta.url)).some((f) => /^(middleware|proxy)\.[jt]s$/.test(f)));
   });
 });

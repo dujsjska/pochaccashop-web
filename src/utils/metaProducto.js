@@ -1,4 +1,4 @@
-// Metadatos de un producto. Lo usan el navegador (useMetaProducto) y middleware.js en Vercel:
+// Metadatos de un producto. Lo usan el navegador (useMetaProducto) y api/_ogProducto.js en Vercel:
 // no importes aquí nada que dependa del DOM ni de variables de Vite.
 export function metaProducto({ nombre, descripcion }) {
   const texto = String(descripcion ?? "").replace(/\s+/g, " ").trim();

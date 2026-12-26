@@ -1,6 +1,11 @@
 {
   "functions": { "api/crear-pago.js": { "maxDuration": 30 } },
   "rewrites": [
+    {
+      "source": "/producto/([^/]+)(/?)",
+      "has": [{ "type": "header", "key": "user-agent", "value": ".*(WhatsApp|facebookexternalhit|Facebot|Twitterbot|TelegramBot|Slackbot|Discordbot|LinkedInBot|Pinterest|SkypeUriPreview).*" }],
+      "destination": "/api/cp?og=$1"
+    },
     { "source": "/(carrito|lista-regalos|mas-vendidos|cuenta/configuracion|restablecer-password|admin)(/?)", "destination": "/index.html" },
     { "source": "/(categoria|producto|promocion|mas-vendidos)/([^/]+)(/?)", "destination": "/index.html" },
     { "source": "/admin/(.*)", "destination": "/index.html" }

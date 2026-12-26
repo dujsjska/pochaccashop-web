@@ -1,5 +1,5 @@
 // Actualiza título, descripción, Open Graph y canonical mientras se ve un producto, y los restaura al salir.
-// Las vistas previas de WhatsApp/Facebook no ejecutan JavaScript: para ellas está middleware.js.
+// Las vistas previas de WhatsApp/Facebook no ejecutan JavaScript: para ellas está api/_ogProducto.js.
 import { useEffect } from "react";
 import { metaProducto } from "../utils/metaProducto";
 

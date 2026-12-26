@@ -1,6 +1,9 @@
 // api/cp.js — GET /api/cp?cp=06700 → { estado, municipio, colonias }
 // Proxy a Postali (datos SEPOMEX, API pública sin llave). No usa secretos.
+import ogProducto from "./_ogProducto.js";
+
 export default async function handler(req, res) {
+  if (req.query.og !== undefined) return ogProducto(req, res); // vista previa de producto (ver _ogProducto.js)
   if (req.method !== "GET") return res.status(405).json({ error: "Método no permitido" });
   const cp = String(req.query.cp ?? "");
   if (!/^\d{5}$/.test(cp)) return res.status(400).json({ error: "C.P. inválido" });
