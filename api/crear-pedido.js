@@ -7,13 +7,19 @@
 // Tras registrar el pedido se envía (best effort) un correo de confirmación con Resend.
 import { createClient } from "@supabase/supabase-js";
 import { usuarioDeLaPeticion } from "./_usuario.js";
-import { randomInt } from "node:crypto";
-import { UUID, normalizarVarianteId, llaveLinea, cargarVariantes, resolverLinea } from "./_variantes.js";
-import { validarDireccion } from "./_direccion.js";
-import { calcularMayoreo } from "../src/utils/mayoreo.js";
-import { consultarCupon, normalizarCodigo, rechazoDeBase } from "./_cupones.js";
+import { consultarCupon } from "./_cupones.js";
 import { reservarStock } from "./_reserva.js";
 import { cambioDeTotal } from "./_total.js";
+import {
+  ErrorPedido,
+  redondear,
+  validarEntrada,
+  cotizarCarrito,
+  partida,
+  costoEnvio,
+  calcularTotal,
+  insertarPedido,
+} from "./_pedidos.js";
 import {
   enviarCorreo,
   plantillaPedidoSPEI,
@@ -22,80 +28,13 @@ import {
   datosSPEIdeEntorno,
 } from "./_correo.js";
 
-// Reglas de envío (mantenlas iguales a las de src/config/tienda.js)
-const ENVIO_GRATIS = 1500;
-const COSTO_ENVIO = 99;
-
-const MAX_ITEMS = 50; // productos distintos por pedido
-const MAX_CANTIDAD = 999; // piezas por producto (el stock real manda)
-const LARGO_FOLIO = 5;
-// Sin 0, O, 1 ni I para evitar confusiones al dictar o copiar el folio
-const ALFABETO = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
-
-class ErrorPedido extends Error {
-  constructor(status, mensaje) {
-    super(mensaje);
-    this.status = status;
-  }
-}
-
-const redondear = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
-
-function generarFolio() {
-  let s = "";
-  for (let i = 0; i < LARGO_FOLIO; i++) s += ALFABETO[randomInt(ALFABETO.length)];
-  return `PS-${s}`;
-}
-
-function validarEntrada(body) {
-  let d = body;
-  if (typeof d === "string") {
-    try { d = JSON.parse(d); } catch { d = null; }
-  }
-  if (!d || typeof d !== "object") throw new ErrorPedido(400, "Solicitud inválida.");
-
-  const cliente_nombre = String(d.cliente_nombre ?? "").replace(/\s+/g, " ").trim();
-  if (cliente_nombre.length < 3 || cliente_nombre.length > 100) {
-    throw new ErrorPedido(400, "Escribe tu nombre completo.");
-  }
-
-  const cliente_telefono = String(d.cliente_telefono ?? "").replace(/\D/g, "");
-  if (cliente_telefono.length !== 10) {
-    throw new ErrorPedido(400, "El teléfono debe tener 10 dígitos.");
-  }
-
+// Reglas propias de SPEI: el correo es opcional
+function validarPropios(d) {
   if (d.metodo_pago !== "spei") {
     throw new ErrorPedido(400, "Por ahora solo está disponible la transferencia SPEI.");
   }
-
-  if (!Array.isArray(d.items) || d.items.length === 0 || d.items.length > MAX_ITEMS) {
-    throw new ErrorPedido(400, "Tu carrito está vacío o tiene demasiados productos.");
-  }
-
-  const { direccion: direccion_envio, problema } = validarDireccion(d.direccion_envio);
-  if (problema) throw new ErrorPedido(400, problema);
-
-  // Correo opcional: si viene inválido NO se rechaza el pedido, simplemente no se enviará correo al capturado
-  const cliente_correo = normalizarCorreo(d.cliente_correo ?? d.correo ?? d.email);
-
-  // Une líneas repetidas del mismo producto + variante y descarta cualquier otro dato (p. ej. precios del cliente)
-  const acumulado = new Map();
-  for (const it of d.items) {
-    const id = String(it?.producto_id ?? "").toLowerCase();
-    const variante_id = normalizarVarianteId(it?.variante_id); // null = producto simple, false = inválido
-    const cantidad = Number(it?.cantidad);
-    if (!UUID.test(id) || variante_id === false || !Number.isInteger(cantidad) || cantidad < 1 || cantidad > MAX_CANTIDAD) {
-      throw new ErrorPedido(400, "Hay un producto inválido en tu carrito.");
-    }
-    const llave = llaveLinea(id, variante_id);
-    acumulado.set(llave, { producto_id: id, variante_id, cantidad: (acumulado.get(llave)?.cantidad ?? 0) + cantidad });
-  }
-  const items = [...acumulado.values()];
-
-  // Solo se toma el código: el descuento lo calcula el servidor
-  const cupon_codigo = normalizarCodigo(d.cupon_codigo);
-
-  return { cliente_nombre, cliente_telefono, cliente_correo, direccion_envio, items, cupon_codigo };
+  // Si viene inválido NO se rechaza el pedido, simplemente no se enviará correo al capturado
+  return { cliente_correo: normalizarCorreo(d.cliente_correo ?? d.correo ?? d.email) };
 }
 
 export default async function handler(req, res) {
@@ -123,101 +62,40 @@ export default async function handler(req, res) {
     const user_id = await usuarioDeLaPeticion(req, supabase);
     if (!user_id) throw new ErrorPedido(401, "Inicia sesión para completar tu compra.");
 
-    const { cliente_nombre, cliente_telefono, cliente_correo, direccion_envio, items, cupon_codigo } = validarEntrada(req.body);
+    const { cliente_nombre, cliente_telefono, cliente_correo, direccion_envio, items, cupon_codigo } = validarEntrada(req.body, validarPropios);
 
-    // 1) Lee precios y stock reales desde la base de datos (productos, mayoreo y, si aplica, variantes)
-    const ids = [...new Set(items.map((i) => i.producto_id))];
-    const { data: productos, error: errProductos } = await supabase
-      .from("productos")
-      .select("id, nombre, precio, stock, activo, precios_mayoreo(cantidad_minima, precio_unitario)")
-      .in("id", ids);
-    if (errProductos) throw errProductos;
-    const variantesPorProducto = await cargarVariantes(supabase, ids);
-
-    const porId = new Map((productos ?? []).map((p) => [String(p.id).toLowerCase(), p]));
-    const problemas = [];
-    const lineas = [];
-    const lineasCorreo = []; // solo para el correo (nombre legible); no se inserta en la BD
-    let subtotal = 0;
-
-    for (const it of items) {
-      const p = porId.get(it.producto_id);
-      const precioBase = Number(p?.precio);
-      if (!p || !p.activo || !Number.isFinite(precioBase) || precioBase <= 0) {
-        problemas.push("un producto de tu carrito ya no está disponible");
-        continue;
-      }
-      // Precio y stock salen de la variante (si el ítem la trae) o del producto; nunca del cliente
-      const r = resolverLinea(p, variantesPorProducto.get(it.producto_id) ?? [], it);
-      if (r.problema) {
-        problemas.push(r.problema);
-        continue;
-      }
-      if (r.stock < it.cantidad) {
-        problemas.push(r.stock === 0 ? `${r.titulo}: agotado` : `${r.titulo}: solo quedan ${r.stock}`);
-        continue;
-      }
-      // Escalón según las piezas de ESTA línea; nunca sube el precio base
-      const { precioUnitario } = calcularMayoreo({
-        precioBase: r.precio,
-        precios_mayoreo: p.precios_mayoreo,
-        cantidad: it.cantidad,
-      });
-      subtotal += precioUnitario * it.cantidad;
-      lineas.push({
-        producto_id: it.producto_id,
-        cantidad: it.cantidad,
-        precio_unitario: precioUnitario,
-        // Solo las líneas con variante llevan estas columnas: los productos simples se insertan igual que antes
-        ...(r.variante ? { variante_id: r.variante.id, variante_nombre: r.variante.nombre } : {}),
-      });
-      lineasCorreo.push({ producto_id: it.producto_id, variante_id: r.variante?.id, nombre: r.titulo, cantidad: it.cantidad, precio_unitario: precioUnitario });
-    }
-
-    if (problemas.length) {
-      throw new ErrorPedido(409, `Cambió el inventario: ${[...new Set(problemas)].join("; ")}. Revisa tu carrito.`);
-    }
+    // 1) Lee precios y stock reales desde la base de datos
+    const cotizadas = await cotizarCarrito(supabase, items);
+    const lineas = cotizadas.map((c) => partida(c, c.precioUnitario));
+    // Solo para el correo (nombre legible); no se inserta en la BD
+    const lineasCorreo = cotizadas.map(({ item, variante, titulo, precioUnitario }) => (
+      { producto_id: item.producto_id, variante_id: variante?.id, nombre: titulo, cantidad: item.cantidad, precio_unitario: precioUnitario }
+    ));
 
     // 2) Total calculado en el servidor (subtotal + envío)
-    subtotal = redondear(subtotal);
-    const envio = subtotal >= ENVIO_GRATIS ? 0 : COSTO_ENVIO;
+    const subtotal = redondear(cotizadas.reduce((s, c) => s + c.precioUnitario * c.item.cantidad, 0));
+    const envio = costoEnvio(subtotal);
     let descuento = 0;
     if (cupon_codigo) {
       const cupon = await consultarCupon(supabase, cupon_codigo, subtotal, { usuario: user_id });
       if (!cupon.valido) throw new ErrorPedido(422, cupon.mensaje);
       descuento = cupon.descuento;
     }
-    // El envío gratis se decide con el subtotal antes del cupón
-    const total = redondear(subtotal - descuento + envio);
+    const total = calcularTotal(subtotal, descuento, envio);
     // Antes de escribir nada: si el cliente vio otro total, debe revisarlo
     const cambio = cambioDeTotal(req.body, total);
     if (cambio) return res.status(409).json(cambio);
 
-    // 3) Inserta el pedido con folio único (reintenta si el folio ya existe)
-    let pedido = null;
-    for (let intento = 0; intento < 5; intento++) {
-      const { data, error } = await supabase
-        .from("pedidos")
-        .insert({
-          folio: generarFolio(),
-          cliente_nombre,
-          cliente_telefono,
-          metodo_pago: "spei",
-          estado: "pendiente",
-          total,
-          user_id,
-          direccion_envio,
-          ...(cupon_codigo ? { cupon_codigo, descuento_mxn: descuento } : {}),
-        })
-        .select("id, folio")
-        .single();
-      if (!error) { pedido = data; break; }
-      // El trigger de la base rechaza el pedido si el cupón se agotó o el cliente llegó a su límite
-      const sinCupon = rechazoDeBase(error);
-      if (sinCupon) throw new ErrorPedido(422, sinCupon);
-      if (error.code !== "23505") throw error; // 23505 = folio duplicado
-    }
-    if (!pedido) throw new Error("No se pudo generar un folio único");
+    // 3) Inserta el pedido con folio único
+    const pedido = await insertarPedido(supabase, {
+      cliente_nombre,
+      cliente_telefono,
+      metodo_pago: "spei",
+      total,
+      user_id,
+      direccion_envio,
+      ...(cupon_codigo ? { cupon_codigo, descuento_mxn: descuento } : {}),
+    });
 
     // 4) Inserta las partidas; si falla, elimina el pedido para no dejarlo huérfano
     const revertir = async () => {
