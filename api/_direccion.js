@@ -1,8 +1,8 @@
 // api/_direccion.js — validación de la dirección de envío (crear-pedido.js y crear-pago.js)
 // Mismos nombres de campo que la tabla direcciones_envio.
 
-// Cambiar a true cuando el checkout nuevo (CarritoDrawer) esté desplegado
-const DIRECCION_OBLIGATORIA = false;
+// Todo pedido debe llevar dirección de envío
+const DIRECCION_OBLIGATORIA = true;
 
 // campo: [etiqueta, mínimo, máximo]
 const CAMPOS = {
@@ -25,7 +25,10 @@ export function validarDireccion(valor) {
   }
   const direccion = {};
   for (const [campo, [etiqueta, min, max]] of Object.entries(CAMPOS)) {
-    let v = String(valor[campo] ?? "").replace(/\s+/g, " ").trim();
+    const crudo = valor[campo] ?? "";
+    // Solo texto: un objeto o arreglo no debe colarse convertido a "[object Object]"
+    if (typeof crudo !== "string") return { problema: `Revisa ${etiqueta}.` };
+    let v = crudo.replace(/\s+/g, " ").trim();
     if (campo === "telefono") v = v.replace(/\D/g, "");
     const formatoMalo = (campo === "cp" && !/^\d{5}$/.test(v));
     if (v.length < min || v.length > max || formatoMalo) return { problema: `Revisa ${etiqueta}.` };
