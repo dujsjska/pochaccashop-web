@@ -38,11 +38,13 @@ export function Huellita({ className = "", size = 16, color = "#93C5FD" }) {
  *  - compacta: para miniaturas (carrito): solo texto chico, sin círculo de ícono
  */
 export function FotoVacia({ nombre = "", className = "", mostrarNombre = true, compacta = false }) {
+  // En el CSS de Tailwind `.relative` gana sobre `.absolute`: solo se agrega si quien llama no posiciona.
+  const posicion = className.split(" ").includes("absolute") ? "" : "relative";
   return (
     <div
       role="img"
       aria-label={nombre ? `${nombre} (sin foto)` : "Sin foto"}
-      className={`relative flex flex-col items-center justify-center gap-1.5 overflow-hidden p-2 text-center ${className}`}
+      className={`${posicion} flex flex-col items-center justify-center gap-1.5 overflow-hidden p-2 text-center ${className}`}
       style={{ background: "radial-gradient(120% 120% at 15% 0%, #F0F7FF 0%, #DBEAFE 55%, #C7DDFB 100%)" }}
     >
       {/* Huella grande y tenue de fondo */}
