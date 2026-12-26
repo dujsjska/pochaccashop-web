@@ -408,10 +408,11 @@ const acciones = {
 
   async eliminar_resena(sb, b) {
     if (!idValido(b.id)) throw fallo(400, "Falta el id de la reseña.");
-    const r = datos(await sb.from("resenas").select("id, imagenes").eq("id", b.id).maybeSingle());
+    const r = datos(await sb.from("resenas").select("id, user_id, imagenes").eq("id", b.id).maybeSingle());
     if (!r) throw fallo(404, "La reseña ya no existe.");
-    // Primero las fotos: si fallan, la reseña se conserva y se puede reintentar
-    const rutas = (r.imagenes || []).map(rutaResena).filter(Boolean);
+    // Primero las fotos: si fallan, la reseña se conserva y se puede reintentar.
+    // Las URLs las escribe el cliente: solo se borra lo que está en SU carpeta, nunca fotos de otra persona.
+    const rutas = (r.imagenes || []).map(rutaResena).filter((ruta) => ruta && ruta.startsWith(`${r.user_id}/`) && !ruta.includes(".."));
     if (rutas.length) {
       const { error } = await sb.storage.from(BUCKET_RESENAS).remove(rutas);
       if (error) throw fallo(500, `No se pudieron borrar las fotos: ${error.message}`);

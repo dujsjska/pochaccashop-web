@@ -93,6 +93,7 @@ export default async function handler(req, res) {
   const enviada = req.headers["x-admin-password"];
   if (!clave) return res.status(500).json({ ok: false, error: "Falta ADMIN_PASSWORD." });
   if (typeof enviada !== "string" || !timingSafeEqual(hash(enviada), hash(clave))) {
+    await new Promise((r) => setTimeout(r, 400)); // frena un poco los intentos por fuerza bruta
     return res.status(401).json({ ok: false, error: "No autorizado." });
   }
 
