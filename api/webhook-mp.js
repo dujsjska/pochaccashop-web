@@ -5,25 +5,29 @@
 //
 // Seguridad: no se confía en nada del cuerpo de la notificación excepto el ID. El estado, la
 // referencia externa y el monto se leen con GET usando MP_ACCESS_TOKEN, y el monto debe coincidir
-// con el total del pedido en Supabase.
-import { createClient } from "@supabase/supabase-js";
+// con el total del pedido en Supabase. Si existe MP_WEBHOOK_SECRET además se exige x-signature.
+//
+// Respuestas (deciden si Mercado Pago reintenta):
+//   200  procesado, ya estaba aplicado o no aplica
+//   401  firma inválida
+//   503  fallo temporal (red, timeout, 5xx de Mercado Pago o Supabase, configuración) → reintentar
+//   500  excepción no controlada → reintentar
+import { enviarCorreo, plantillaPagoConfirmado, normalizarCorreo, correoDeUsuario } from "./_correo.js";
 import {
-  enviarCorreo,
-  plantillaPagoConfirmado,
-  normalizarCorreo,
-  correoDeUsuario,
-} from "./_correo.js";
+  FOLIO,
+  ID_MP,
+  ErrorTemporal,
+  ErrorNoAplica,
+  texto,
+  log,
+  datosSupabase,
+  crearSupabase,
+  leerOrden,
+  leerPago,
+  firmaValida,
+} from "./_mp.js";
 
-const MP_API = "https://api.mercadopago.com";
-const FOLIO = /^PS-[A-Z0-9]{5}$/;
-const ID_MP = /^[A-Za-z0-9_-]{5,64}$/;
-
-// Estados que significan "pago aprobado"
-const APROBADOS = new Set(["approved", "processed", "paid"]);
-// Estados de una orden que significan que ya no se va a pagar
-const CERRADOS = new Set(["canceled", "cancelled", "expired"]);
-
-const texto = (v) => String(v ?? "").trim();
+const SVC = "webhook-mp";
 const redondear = (n) => Math.round((n + Number.EPSILON) * 100) / 100;
 
 function leerCuerpo(body) {
@@ -33,69 +37,25 @@ function leerCuerpo(body) {
   return body && typeof body === "object" ? body : {};
 }
 
-async function consultarMP(ruta) {
-  const resp = await fetch(`${MP_API}${ruta}`, {
-    headers: { Authorization: `Bearer ${process.env.MP_ACCESS_TOKEN}` },
-    signal: AbortSignal.timeout(15000),
-  });
-  const datos = await resp.json().catch(() => null);
-  if (!resp.ok) {
-    throw new Error(`Mercado Pago respondió ${resp.status} en ${ruta}: ${JSON.stringify(datos)}`);
-  }
-  return datos;
-}
-
-// Normaliza una orden (API de Orders) a { folio, aprobado, cerrado, monto, referencia, correo }
-async function leerOrden(id) {
-  const o = await consultarMP(`/v1/orders/${encodeURIComponent(id)}`);
-  const estado = texto(o?.status).toLowerCase();
-  const pagado = Number(o?.total_paid_amount);
-  const monto = Number.isFinite(pagado) && pagado > 0 ? pagado : Number(o?.total_amount);
-  return {
-    folio: texto(o?.external_reference),
-    aprobado: APROBADOS.has(estado),
-    cerrado: CERRADOS.has(estado),
-    monto,
-    referencia: texto(o?.id) || id,
-    estado,
-    correo: normalizarCorreo(o?.payer?.email),
-  };
-}
-
-// Normaliza un pago (API de Payments, notificaciones antiguas) al mismo formato
-async function leerPago(id) {
-  const p = await consultarMP(`/v1/payments/${encodeURIComponent(id)}`);
-  const estado = texto(p?.status).toLowerCase();
-  return {
-    folio: texto(p?.external_reference),
-    aprobado: APROBADOS.has(estado),
-    cerrado: false,
-    monto: Number(p?.transaction_amount),
-    referencia: texto(p?.id) || id,
-    estado,
-    correo: normalizarCorreo(p?.payer?.email),
-  };
-}
-
-// Descuenta stock (producto o variante) en una sola transacción y una sola vez por pedido
-async function descontarStock(supabase, pedidoId, folio) {
-  const { data, error } = await supabase.rpc("descontar_stock_pedido", { p_pedido: String(pedidoId) });
-  if (error) {
-    console.error(`webhook-mp: REVISAR ${folio}: no se pudo descontar stock`, error);
-    return;
-  }
-  for (const a of data ?? []) {
-    if (a.antes < a.cantidad) console.error(`webhook-mp: REVISAR ${folio}: stock insuficiente`, a);
+// Descuenta stock (producto o variante). La RPC es idempotente (pedidos.stock_descontado),
+// así que si falla se puede repetir en el reintento de Mercado Pago sin descontar dos veces.
+async function descontarStock(supabase, pedido) {
+  const ajustes = datosSupabase(
+    await supabase.rpc("descontar_stock_pedido", { p_pedido: String(pedido.id) }),
+    "descontar_stock_pedido"
+  );
+  for (const a of ajustes ?? []) {
+    if (a.antes < a.cantidad) log(SVC, "error", "stock_insuficiente", { revisar: true, folio: pedido.folio, ...a });
   }
 }
 
 // Envía el correo de pago confirmado. NUNCA lanza: cualquier fallo solo se registra,
-// para que el webhook siga respondiendo 200 y Mercado Pago no reintente.
+// porque el pago ya quedó aplicado y un reintento de Mercado Pago no debe depender del correo.
 async function enviarCorreoPago(supabase, pedido, info) {
   try {
-    const destino = info.correo ?? (await correoDeUsuario(supabase, pedido.user_id));
+    const destino = normalizarCorreo(info.correo) ?? (await correoDeUsuario(supabase, pedido.user_id));
     if (!destino) {
-      console.error(`webhook-mp: ${pedido.folio} pagado, pero no hay correo del comprador para notificar`);
+      log(SVC, "warn", "correo_sin_destinatario", { folio: pedido.folio });
       return;
     }
 
@@ -143,13 +103,14 @@ async function enviarCorreoPago(supabase, pedido, info) {
       ...correo,
       idempotencyKey: `pago-${pedido.folio}`,
     });
-    if (!r.ok) console.error(`webhook-mp: correo de pago no enviado para ${pedido.folio}: ${r.error}`);
+    if (!r.ok) log(SVC, "warn", "correo_no_enviado", { folio: pedido.folio, error: r.error });
   } catch (e) {
-    console.error(`webhook-mp: error al preparar/enviar correo de ${pedido.folio}`, e);
+    log(SVC, "warn", "correo_error", { folio: pedido.folio, error: e });
   }
 }
 
-async function procesar(req) {
+// Devuelve { resultado, ... } si la notificación quedó resuelta (200). Cualquier fallo se lanza.
+async function procesar(req, ctx) {
   const cuerpo = leerCuerpo(req.body);
   const q = req.query ?? {};
 
@@ -157,84 +118,99 @@ async function procesar(req) {
   // Payments: body { type: "payment", data: { id: "123" } }  o  ?topic=payment&id=123
   const tipo = texto(cuerpo?.type ?? q.type ?? q.topic).toLowerCase();
   const id = texto(cuerpo?.data?.id ?? q["data.id"] ?? q.id);
-  if (!id || !ID_MP.test(id)) return;
+  Object.assign(ctx, { tipo: tipo.slice(0, 40), mp_id: ID_MP.test(id) ? id : undefined });
+  if (!id || !ID_MP.test(id)) return { resultado: "sin_id" };
+  if (tipo !== "order" && tipo !== "payment") return { resultado: "evento_ignorado" }; // chargebacks, etc.
 
-  const url = process.env.VITE_SUPABASE_URL || process.env.SUPABASE_URL;
-  const llave = process.env.SUPABASE_SERVICE_ROLE_KEY;
-  if (!url || !llave || !process.env.MP_ACCESS_TOKEN) {
-    console.error("webhook-mp: faltan VITE_SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY o MP_ACCESS_TOKEN");
-    return;
-  }
-  const supabase = createClient(url, llave, { auth: { persistSession: false, autoRefreshToken: false } });
+  const supabase = crearSupabase();
 
   // 1) Estado real en Mercado Pago
-  let info;
-  if (tipo === "order") info = await leerOrden(id);
-  else if (tipo === "payment") info = await leerPago(id);
-  else return; // otros eventos (chargebacks, etc.) se ignoran
-
-  if (!FOLIO.test(info.folio)) return; // no es un pedido de esta tienda
+  const info = tipo === "order" ? await leerOrden(id) : await leerPago(id);
+  ctx.estado_mp = info.estado;
+  if (!FOLIO.test(info.folio)) return { resultado: "ajeno_a_la_tienda" };
+  ctx.folio = info.folio;
 
   // 2) Busca el pedido por folio (external_reference)
-  const { data: pedido, error: errPedido } = await supabase
-    .from("pedidos")
-    .select("*")
-    .eq("folio", info.folio)
-    .maybeSingle();
-  if (errPedido) throw errPedido;
-  if (!pedido) {
-    console.error(`webhook-mp: llegó ${tipo} ${id} para el folio ${info.folio}, pero no existe el pedido`);
-    return;
+  const pedido = datosSupabase(
+    await supabase.from("pedidos").select("*").eq("folio", info.folio).maybeSingle(),
+    "leer pedido"
+  );
+  if (!pedido) return { resultado: "sin_pedido", revisar: info.aprobado };
+  if (pedido.metodo_pago !== "tarjeta") return { resultado: "pedido_no_es_tarjeta", revisar: info.aprobado };
+
+  // Antiduplicados #1: si ya no está 'pendiente' no se vuelve a marcar ni a enviar correo
+  if (pedido.estado !== "pendiente") {
+    if (info.aprobado && pedido.estado === "cancelado") return { resultado: "pagado_pero_cancelado", revisar: true };
+    // Un intento anterior marcó 'pagado' pero falló al descontar stock: se completa aquí
+    if (info.aprobado && pedido.stock_descontado === false) {
+      await descontarStock(supabase, pedido);
+      return { resultado: "stock_completado" };
+    }
+    return { resultado: "ya_aplicado" };
   }
-  // Antidupicados #1: si ya no está 'pendiente' (ya pagado/cancelado) se sale sin hacer nada ni enviar correo
-  if (pedido.metodo_pago !== "tarjeta" || pedido.estado !== "pendiente") return; // ya procesado: idempotente
 
   // 3a) Orden cancelada o vencida sin pago: cancela el pedido pendiente
   if (!info.aprobado && info.cerrado) {
-    const { error } = await supabase
-      .from("pedidos")
-      .update({ estado: "cancelado" })
-      .eq("id", pedido.id)
-      .eq("estado", "pendiente");
-    if (error) throw error;
-    return;
+    datosSupabase(
+      await supabase.from("pedidos").update({ estado: "cancelado" }).eq("id", pedido.id).eq("estado", "pendiente"),
+      "cancelar pedido"
+    );
+    return { resultado: "cancelado" };
   }
-  if (!info.aprobado) return; // creada, en proceso, rechazada con reintento posible, etc.
+  if (!info.aprobado) return { resultado: "sin_aprobar" }; // creada, en proceso, rechazada con reintento, etc.
 
   // 3b) Pago aprobado: el monto debe coincidir con el total guardado en el servidor
   if (!Number.isFinite(info.monto) || Math.abs(info.monto - Number(pedido.total)) > 0.01) {
-    console.error(`webhook-mp: REVISAR ${pedido.folio}: monto pagado ${info.monto} distinto del total ${pedido.total}`);
-    return;
+    return { resultado: "monto_distinto", revisar: true, monto_mp: info.monto, total_pedido: Number(pedido.total) };
   }
 
   // Reclama el pedido de forma atómica: si dos notificaciones llegan a la vez, solo una gana
-  const { data: reclamado, error: errUpdate } = await supabase
-    .from("pedidos")
-    .update({ estado: "pagado", referencia_pago: info.referencia })
-    .eq("id", pedido.id)
-    .eq("estado", "pendiente")
-    .select("id");
-  if (errUpdate) throw errUpdate;
-  if (!reclamado?.length) return; // Antiduplicados #2: otra notificación ganó el reclamo
+  const reclamado = datosSupabase(
+    await supabase
+      .from("pedidos")
+      .update({ estado: "pagado", referencia_pago: info.referencia })
+      .eq("id", pedido.id)
+      .eq("estado", "pendiente")
+      .select("id"),
+    "marcar pagado"
+  );
+  if (!reclamado?.length) {
+    // Antiduplicados #2: otra cosa cambió el pedido entre la lectura y el reclamo. Se reintenta
+    // para evaluar el estado nuevo (puede haber quedado 'cancelado' con el pago aprobado).
+    throw new ErrorTemporal("El pedido cambió mientras se marcaba como pagado");
+  }
 
-  // 4) Descuenta el stock (solo lo hace quien ganó el paso anterior)
-  await descontarStock(supabase, pedido.id, pedido.folio);
-
-  // 5) Correo de pago confirmado: solo lo envía quien ganó el reclamo, así los reintentos de MP no duplican.
-  //    Los errores se absorben dentro de la función, nunca llegan al catch del handler.
-  await enviarCorreoPago(supabase, pedido, info);
+  // 4) Stock y 5) correo. Solo quien ganó el reclamo envía correo, así los reintentos no lo duplican;
+  //    si el stock falla, el correo sale igual y el error se relanza para que Mercado Pago reintente.
+  try {
+    await descontarStock(supabase, pedido);
+  } finally {
+    await enviarCorreoPago(supabase, pedido, info);
+  }
+  return { resultado: "pagado" };
 }
 
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
+  if (req.method !== "POST") return res.status(200).json({ ok: true });
 
-  // Se responde 200 SIEMPRE para que Mercado Pago no reintente sin fin; los errores quedan en los logs de Vercel
-  if (req.method === "POST") {
-    try {
-      await procesar(req); // se espera a terminar: Vercel congela la función al responder
-    } catch (e) {
-      console.error("webhook-mp:", e);
+  const ctx = { request_id: texto(req.headers?.["x-request-id"]).slice(0, 80) || undefined };
+  const inicio = Date.now();
+  const responder = (status, nivel, evento, datos) => {
+    log(SVC, nivel, evento, { ...ctx, ...datos, status, ms: Date.now() - inicio });
+    return res.status(status).json({ ok: status === 200 });
+  };
+
+  try {
+    if (!firmaValida(req)) return responder(401, "warn", "firma_invalida");
+    // se espera a terminar: Vercel congela la función al responder
+    const r = await procesar(req, ctx);
+    return responder(200, r.revisar ? "error" : "info", r.resultado, r);
+  } catch (e) {
+    if (e instanceof ErrorNoAplica) {
+      return responder(200, "warn", "mp_no_encontrado", { revisar: true, mp_status: e.status, error: e });
     }
+    if (e instanceof ErrorTemporal) return responder(503, "error", "fallo_temporal", { error: e });
+    return responder(500, "error", "excepcion_no_controlada", { error: e });
   }
-  return res.status(200).json({ ok: true });
 }
