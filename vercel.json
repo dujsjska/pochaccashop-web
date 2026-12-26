@@ -1,4 +1,9 @@
 {
   "functions": { "api/crear-pago.js": { "maxDuration": 30 } },
-  "rewrites": [{ "source": "/((?!api/).*)", "destination": "/index.html" }]
+  "rewrites": [
+    { "source": "/(carrito|lista-regalos|mas-vendidos|cuenta/configuracion|restablecer-password|admin)/?", "destination": "/index.html" },
+    { "source": "/(categoria|producto|promocion|mas-vendidos)/([^/]+)/?", "destination": "/index.html" },
+    { "source": "/admin/(.*)", "destination": "/index.html" }
+  ],
+  "headers": [{ "source": "/404.html", "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }] }]
 }
