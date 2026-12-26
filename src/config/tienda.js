@@ -14,13 +14,6 @@ export const CONTACTO = {
   mercadoLibre: "", // enlace a tu tienda POCHACCA2013
 };
 
-// DATOS PARA TRANSFERENCIA SPEI: reemplaza los placeholders por los reales
-export const DATOS_SPEI = {
-  banco: "NOMBRE DEL BANCO",
-  titular: "NOMBRE DEL TITULAR",
-  clabe: "000000000000000000", // 18 dígitos
-};
-
 export const POLITICAS = {
   Envíos: "Enviamos a todo México. El envío es gratis en compras desde $1,500 MXN; en compras menores cuesta $99 MXN.",
   "Cambios y devoluciones": "Si tienes un problema con tu pedido, contáctanos con tu folio y te atenderemos directamente.",

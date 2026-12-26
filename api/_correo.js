@@ -205,7 +205,7 @@ function bloqueSPEI({ spei, folio, total }) {
         ${fila("Concepto", esc(folio))}
         ${fila("Monto exacto", dinero(total))}
       </table>`
-    : `<p style="margin:0;font-size:14px;">Los datos bancarios aparecen en la pantalla de tu pedido. Usa como concepto el folio <strong>${esc(folio)}</strong> y transfiere el monto exacto de <strong>${dinero(total)}</strong>.</p>`;
+    : `<p style="margin:0;font-size:14px;">Contáctanos para recibir los datos bancarios. Usa como concepto el folio <strong>${esc(folio)}</strong> y transfiere el monto exacto de <strong>${dinero(total)}</strong>.</p>`;
   return `<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:22px 0 6px;"><tr>
     <td style="border:1px solid ${C.borde};border-left:5px solid ${C.dorado};border-radius:10px;padding:16px 18px;background:#FFFFFF;">
       <div style="font-size:15px;font-weight:800;color:${C.azul};margin-bottom:8px;">Datos para tu transferencia SPEI</div>

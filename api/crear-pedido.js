@@ -124,6 +124,10 @@ export default async function handler(req, res) {
       throw new ErrorPedido(409, `Cambió el inventario: ${faltante}. Revisa tu carrito.`);
     }
 
+    // Los mismos datos bancarios van al correo y a la pantalla de confirmación
+    const spei = datosSPEIdeEntorno();
+    if (!spei.banco || !spei.titular || !spei.clabe) console.error("crear-pedido: faltan SPEI_BANCO, SPEI_TITULAR o SPEI_CLABE");
+
     // 6) Correo de confirmación (best effort): cualquier fallo se registra y NO afecta al pedido ya creado.
     //    Se espera (await) porque Vercel congela la función en cuanto se envía la respuesta.
     try {
@@ -138,7 +142,7 @@ export default async function handler(req, res) {
           descuento,
           cupon: cupon_codigo,
           total,
-          spei: datosSPEIdeEntorno(),
+          spei,
         });
         const r = await enviarCorreo({
           to: destino,
@@ -151,7 +155,7 @@ export default async function handler(req, res) {
       console.error(`crear-pedido: error inesperado al enviar correo de ${pedido.folio}`, e);
     }
 
-    return res.status(201).json({ ok: true, folio: pedido.folio, total, pedido_id: pedido.id });
+    return res.status(201).json({ ok: true, folio: pedido.folio, total, pedido_id: pedido.id, spei });
   } catch (e) {
     if (e instanceof ErrorPedido) {
       return res.status(e.status).json({ ok: false, error: e.message });

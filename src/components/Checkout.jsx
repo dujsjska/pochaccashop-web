@@ -1,7 +1,7 @@
 // Pasos 2 y 3 del checkout (método de pago, contacto y envío) y confirmación SPEI.
 import { useState, useEffect } from "react";
 import { CheckCircle2, Copy, MessageCircle, Loader2 } from "lucide-react";
-import { CONTACTO, DATOS_SPEI, METODOS_PAGO, mxn, btnWA, campo } from "../config/tienda";
+import { CONTACTO, METODOS_PAGO, mxn, btnWA, campo } from "../config/tienda";
 import { ESTADOS_MX, buscarCP } from "../lib/direccion";
 
 // [clave, etiqueta, atributos, ancho completo]
@@ -124,9 +124,9 @@ function SeccionDireccion({ checkout }) {
                 ) : <input {...props} />}
                 {k === "colonia" && (
                   <>
-                    <datalist id="envio-colonias">{cp.colonias.map((x) => <option key={x} value={x} />)}</datalist>
-                    {cp.colonias.length > 1 && <p className="mt-1 text-xs text-slate-500">Escribe para ver las colonias de tu C.P.</p>}
-                  </>
+                      <datalist id="envio-colonias">{cp.colonias.map((x) => <option key={x} value={x} />)}</datalist>
+                      {cp.colonias.length > 1 && <p className="mt-1 text-xs text-slate-500">Escribe para ver las colonias de tu C.P.</p>}
+                    </>
                 )}
                 {k === "cp" && (cp.cargando || cp.mensaje) && <p role="status" className="mt-1 text-xs text-slate-600">{cp.cargando ? "Buscando tu C.P.…" : cp.mensaje}</p>}
                 {erroresEnvio[k] && <p id={`${id}-error`} className="mt-1 text-xs text-red-700">{erroresEnvio[k]}</p>}
@@ -231,9 +231,13 @@ export default function PasosCheckout({ checkout, haySeleccion }) {
 
 // Pantalla que reemplaza al carrito cuando el pedido ya quedó registrado (SPEI)
 export function PedidoConfirmado({ pedido, seguir, avisar }) {
+  // Vienen del servidor (variables SPEI_*); si falta alguno no se muestra ninguno
+  const spei = pedido.spei;
+  const haySpei = Boolean(spei?.banco && spei?.titular && spei?.clabe);
+
   const copiarClabe = async () => {
     try {
-      await navigator.clipboard.writeText(DATOS_SPEI.clabe);
+      await navigator.clipboard.writeText(spei.clabe);
       avisar("CLABE copiada");
     } catch {
       avisar("No se pudo copiar. Selecciona la CLABE manualmente");
@@ -265,18 +269,23 @@ export function PedidoConfirmado({ pedido, seguir, avisar }) {
       <div className="rounded-2xl border border-blue-200 bg-blue-50 p-4 text-sm">
         <h4 className="mb-2 font-extrabold text-blue-900">Datos para Transferencia SPEI</h4>
         <dl className="space-y-2">
-          <div className="flex justify-between gap-3"><dt className="text-slate-600">Banco</dt><dd className="text-right font-semibold">{DATOS_SPEI.banco}</dd></div>
-          <div className="flex justify-between gap-3"><dt className="text-slate-600">Titular</dt><dd className="text-right font-semibold">{DATOS_SPEI.titular}</dd></div>
-          <div className="flex items-center justify-between gap-3">
-            <dt className="text-slate-600">CLABE</dt>
-            <dd className="flex items-center gap-2 font-semibold">
-              <span className="break-all text-right">{DATOS_SPEI.clabe}</span>
-              <button onClick={copiarClabe} aria-label="Copiar CLABE" className="rounded-full bg-white p-2 shadow-sm transition hover:bg-amber-400"><Copy size={16} /></button>
-            </dd>
-          </div>
+          {haySpei && (
+            <>
+            <div className="flex justify-between gap-3"><dt className="text-slate-600">Banco</dt><dd className="text-right font-semibold">{spei.banco}</dd></div>
+            <div className="flex justify-between gap-3"><dt className="text-slate-600">Titular</dt><dd className="text-right font-semibold">{spei.titular}</dd></div>
+            <div className="flex items-center justify-between gap-3">
+              <dt className="text-slate-600">CLABE</dt>
+              <dd className="flex items-center gap-2 font-semibold">
+                <span className="break-all text-right">{spei.clabe}</span>
+                <button onClick={copiarClabe} aria-label="Copiar CLABE" className="rounded-full bg-white p-2 shadow-sm transition hover:bg-amber-400"><Copy size={16} /></button>
+              </dd>
+            </div>
+            </>
+          )}
           <div className="flex justify-between gap-3"><dt className="text-slate-600">Concepto o referencia</dt><dd className="text-right font-semibold">{pedido.folio}</dd></div>
           <div className="flex justify-between gap-3"><dt className="text-slate-600">Monto exacto</dt><dd className="text-right font-semibold">{mxn(pedido.total)}</dd></div>
         </dl>
+        {!haySpei && <p className="mt-3 font-semibold text-amber-800">No pudimos mostrar los datos bancarios. Contáctanos con tu folio para recibirlos antes de transferir.</p>}
         <p className="mt-3 text-xs text-slate-600">Escribe tu folio como concepto o referencia para identificar tu pago.</p>
         {pedido.conCupon && <p className="mt-2 text-xs font-bold text-blue-900">Tienes 24 horas para transferir. Si no recibimos tu pago, el pedido se cancela y tu cupón se libera.</p>}
       </div>

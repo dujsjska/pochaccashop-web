@@ -286,7 +286,7 @@ export default function useCheckout({ user, cargandoSesion, perfil, getToken, it
 
       const totalServidor = Number(data.total);
       guardar(CLAVE_PEDIDOS, [...leer(CLAVE_PEDIDOS, []), { folio: data.folio, total: totalServidor, fecha: new Date().toLocaleDateString("es-MX") }]);
-      setPedidoCreado({ folio: data.folio, total: totalServidor, nombre, conCupon: Boolean(codigoCupon) });
+      setPedidoCreado({ folio: data.folio, total: totalServidor, nombre, conCupon: Boolean(codigoCupon), spei: data.spei });
       setCarrito((c) => sinLlaves(c, llaves));
       quitarCupon();
       // La dirección capturada era solo para este pedido
