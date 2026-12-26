@@ -20,7 +20,8 @@ const MAX_FOTOS = 10;
 
 const mxn = (n) => new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" }).format(Number(n) || 0);
 const fecha = (iso) => (iso ? new Date(iso).toLocaleString("es-MX", { dateStyle: "medium", timeStyle: "short" }) : "");
-const normal = (t) => String(t ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+const entero = (v) => Math.max(0, Math.floor(Number(v) || 0));
+const normal = (t) =>String(t ?? "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
 const metodoTexto = (m) => {
   const v = String(m || "").toLowerCase();
   if (v === "spei") return "Transferencia SPEI";
@@ -580,7 +581,7 @@ function EditorVariantes({ productoId, api }) {
   useEffect(() => {
     if (!productoId) return;
     api("listar_variantes", { producto_id: productoId })
-      .then((d) => setLista(d.variantes.map((v) => ({ ...v, k: v.id }))))
+      .then((d) => setLista(d.variantes.map((v) => ({ ...v, k: v.id, stockBase: v.stock }))))
       .catch((e) => setError(e.message));
   }, [productoId, api]);
 
@@ -591,8 +592,11 @@ function EditorVariantes({ productoId, api }) {
     try { await tarea(); } catch (e) { setError(e.message); } finally { setOcupada(null); }
   };
   const guardar = (v, extra = {}) => ejecutar(v.k, async () => {
-    const d = await api("guardar_variante", { producto_id: productoId, variante: { ...v, ...extra } });
-    cambiar(v.k, { ...d.variante, sucia: false });
+    const { stock, stockBase, ...resto } = { ...v, ...extra };
+    // En variantes ya guardadas el stock solo se envía si se modificó, para no pisar ventas recientes
+    const variante = !v.id || entero(stock) !== entero(stockBase) ? { ...resto, stock } : resto;
+    const d = await api("guardar_variante", { producto_id: productoId, variante });
+    cambiar(v.k, { ...d.variante, stockBase: d.variante.stock, sucia: false });
   });
   const subir = (v, file) => file && ejecutar(v.k, async () => {
     const d = await api("subir_imagen", { nombre: file.name, data: await comprimir(file) });
@@ -722,7 +726,8 @@ function ProductoModal({ producto, categorias, api, cerrar, alGuardar }) {
           precio: form.precio,
           precio_anterior: form.precio_anterior,
           descripcion: form.descripcion,
-          stock: form.stock,
+          // Al editar, solo se envía si se modificó respecto al valor con el que se abrió el formulario
+          stock: nuevo || entero(form.stock) !== entero(producto.stock) ? form.stock : undefined,
           imagenes: form.fotos,
           activo: form.activo,
           // Solo se envía si se editó; el servidor limpia filas vacías

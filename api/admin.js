@@ -304,11 +304,13 @@ const acciones = {
       precio,
       precio_anterior: anterior > precio ? anterior : null,
       descripcion: String(p.descripcion || "").trim(),
-      stock: Math.max(0, Math.floor(num(p.stock))),
       imagenes,
       activo: p.activo !== false,
       [COL_CATEGORIA]: await resolverCategoria(sb, p.categoria),
     };
+
+    // Al editar, el stock solo llega si se modificó en el formulario: así no se pisan ventas recientes
+    if (p.stock !== undefined || !idValido(p.id)) fila.stock = Math.max(0, Math.floor(num(p.stock)));
 
     // Si el panel no la envía, se conserva lo que ya está guardado
     if (p.caracteristicas !== undefined) fila.caracteristicas = limpiarCaracteristicas(p.caracteristicas);
@@ -362,10 +364,11 @@ const acciones = {
       producto_id: b.producto_id,
       nombre,
       precio: vacio ? null : num(v.precio),
-      stock: Math.max(0, Math.floor(num(v.stock))),
       imagen_url: String(v.imagen_url || "").trim() || null,
       activo: v.activo !== false,
     };
+    // Igual que en el producto: sin stock en la petición, se conserva el de la base
+    if (v.stock !== undefined || !v.id) fila.stock = Math.max(0, Math.floor(num(v.stock)));
     const t = sb.from("producto_variantes");
     const q = v.id ? t.update(fila).eq("id", v.id).eq("producto_id", b.producto_id) : t.insert(fila);
     const guardada = datos(await q.select("*").maybeSingle());
