@@ -124,13 +124,13 @@ export default function ProductoCard({ p, enCarrito, onVista, onAgregar }) {
         <button
           onClick={() => onAgregar(p)}
           disabled={info.agotado || info.sinConfirmar}
-          className={`mt-auto inline-flex w-full items-center justify-center gap-1.5 rounded-full px-3 py-2.5 text-xs font-extrabold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-300/70 sm:text-sm ${
+          className={`mt-auto inline-flex w-full items-center justify-center gap-1.5 rounded-full px-2 py-2.5 text-xs font-extrabold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-300/70 sm:text-sm ${
             info.agotado || info.sinConfirmar
               ? "cursor-not-allowed bg-slate-200 text-slate-600"
               : "bg-gradient-to-b from-amber-300 to-amber-400 text-[#0B1B4A] shadow-[0_4px_10px_-4px_rgba(217,119,6,.6),inset_0_1px_0_rgba(255,255,255,.55)] hover:from-amber-200 hover:to-amber-300 active:translate-y-px"
           }`}
         >
-          {!info.agotado && !info.sinConfirmar && <ShoppingBag size={16} aria-hidden="true" className="shrink-0" />}
+          {!info.agotado && !info.sinConfirmar && <ShoppingBag size={16} aria-hidden="true" className="hidden shrink-0 min-[420px]:block" />}
           {info.sinConfirmar ? "No disponible por ahora" : info.agotado ? "Agotado" : "Agregar al carrito"}
         </button>
       </div>

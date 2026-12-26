@@ -182,7 +182,7 @@ export default function CatalogoSection({
   };
 
   return (
-    <main ref={catalogoRef} className="mx-auto max-w-7xl scroll-mt-44 px-4 py-8 sm:scroll-mt-32">
+    <main ref={catalogoRef} className="mx-auto max-w-7xl scroll-mt-44 px-4 py-8 sm:scroll-mt-32 sm:pt-10">
       <div className="mb-3">
         <h2 className="pocha-marca flex flex-wrap items-center gap-x-2 text-xl font-extrabold text-[#0B1D3A]">
           {categoria === "Todos" ? "Catálogo" : categoria}

@@ -27,9 +27,9 @@ export default function CategoriasGrid({ productos, onElegir }) {
   if (destacadas.length === 0) return null;
 
   return (
-    <section className="mx-auto max-w-7xl px-4 pt-10">
+    <section className="mx-auto max-w-7xl px-4 pt-8 sm:pt-10">
       <h2 className="pocha-marca mb-4 flex items-center gap-2 text-xl font-extrabold text-[#0B1D3A]"><Huellita size={18} />Compra por categoría</h2>
-      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 md:gap-4 lg:grid-cols-4">
         {destacadas.map(({ c, p }, i) => (
           <button
             key={c}

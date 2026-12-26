@@ -34,7 +34,7 @@ export default function HeroCampanas({ productos, onElegir, onVer, envioGratis }
       {campanas.length > 0 && (
         <section aria-label="Categorías destacadas" className="mx-auto max-w-7xl px-4 pt-8">
           <div className="relative">
-            <div ref={riel} className="sin-barra flex snap-x gap-4 overflow-x-auto py-1">
+            <div ref={riel} className="sin-barra flex snap-x gap-3 md:gap-4 overflow-x-auto py-1">
               {campanas.map(({ c, total, p }, i) => (
                 <button key={c} onClick={() => onElegir(c)} className={`relative flex w-52 shrink-0 snap-start flex-col rounded-[28px] p-4 text-left lg:w-[calc(25%-0.75rem)] focus:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-[#0B1D3A] ${TONOS[i % TONOS.length]}`}>
                   <Destello size={12} color="#FFFFFF" className="absolute right-4 top-4" />

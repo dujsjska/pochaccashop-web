@@ -86,7 +86,7 @@ export default function PromocionesSection({ productos, activa, onElegir, onAbri
   const flecha = "absolute top-1/2 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-amber-300/70 bg-white text-blue-900 shadow-lg transition hover:bg-amber-50 focus:outline-none focus:ring-4 focus:ring-blue-300 md:flex";
 
   return (
-    <section aria-label="Promociones" className="mx-auto max-w-7xl px-4 pt-10">
+    <section aria-label="Promociones" className="mx-auto max-w-7xl px-4 pt-8 sm:pt-10">
       <style>{`
         @keyframes promo-brillo{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1.1)}}
         .promo-brillo{animation:promo-brillo 2.8s ease-in-out infinite}

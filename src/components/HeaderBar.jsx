@@ -125,7 +125,7 @@ export default function HeaderBar({ user, perfil, piezas = 0, busqueda, setBusqu
     "hover:-translate-y-0.5 active:translate-y-0 focus:outline-none focus-visible:ring-4";
 
   return (
-    <header className="sticky top-0 z-30 px-2 pt-2 sm:px-4 sm:pt-4" style={{ background: "linear-gradient(#F3F6FB 70%, rgba(243,246,251,0))" }}>
+    <header className="sticky top-0 z-30 px-4 pt-2 sm:pt-4" style={{ background: "linear-gradient(#F3F6FB calc(100% - 12px), rgba(243,246,251,0))" }}>
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&display=swap');
         .pocha-marca{font-family:'Baloo 2','Plus Jakarta Sans',system-ui,sans-serif}
         @keyframes pocha-brillo{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1.1)}}
@@ -133,25 +133,25 @@ export default function HeaderBar({ user, perfil, piezas = 0, busqueda, setBusqu
         @media (prefers-reduced-motion:reduce){.pocha-brillo{animation:none}}`}</style>
 
       <div
-        className="mx-auto max-w-7xl rounded-[28px] px-3 py-2 sm:rounded-[36px] sm:px-5 sm:py-3"
+        className="mx-auto max-w-[78rem] rounded-[24px] px-2 py-2 sm:rounded-[36px] sm:px-5 sm:py-3"
         style={{
           background: "radial-gradient(120% 160% at 0% 0%, #12275f 0%, #0B1D3A 45%, #08143a 100%)",
           boxShadow: "0 12px 32px -10px rgba(8,20,58,.55), 0 2px 8px rgba(8,20,58,.25), inset 0 1px 0 rgba(255,255,255,.08)",
         }}
       >
-        <div className="flex flex-wrap items-center gap-x-2 gap-y-2 sm:gap-x-3 lg:flex-nowrap">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-2 max-[359px]:gap-x-1 sm:gap-x-3 lg:flex-nowrap">
           {/* ---- Izquierda: mascota + marca ---- */}
           <a
             href="/"
             onClick={(e) => alClicEnlace(e, onInicio)}
             aria-label="PochaccaShop, ir al inicio"
-            className="relative flex min-w-0 shrink-0 items-end gap-1.5 rounded-2xl pr-3 text-left focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60 sm:gap-2"
+            className="relative flex min-w-0 shrink-0 items-end gap-1.5 rounded-2xl pr-2 text-left min-[400px]:pr-3 focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60 sm:gap-2"
           >
-            <ImgSegura src="/pochacco-header.png" alt="" className="h-12 w-12 shrink-0 drop-shadow-[0_4px_8px_rgba(0,0,0,.45)] sm:h-16 sm:w-16" fallback={SvgMascota} />
-            <Corazon size={12} className="absolute -left-0.5 top-5 sm:top-7" />
+            <ImgSegura src="/pochacco-header.png" alt="" className="h-10 w-10 shrink-0 drop-shadow-[0_4px_8px_rgba(0,0,0,.45)] max-[359px]:hidden sm:h-16 sm:w-16" fallback={SvgMascota} />
+            <Corazon size={12} className="absolute -left-0.5 top-4 max-[359px]:hidden sm:top-7" />
             <span className="relative pb-1.5 sm:pb-2">
               <Destello className="-top-2 left-0 pocha-brillo" color="#93C5FD" size={12} />
-              <span className="pocha-marca block -skew-x-6 text-[1.4rem] font-extrabold leading-none tracking-tight text-white sm:text-[1.9rem]">
+              <span className="pocha-marca block -skew-x-6 text-[clamp(1.05rem,5vw,1.4rem)] font-extrabold leading-none tracking-tight text-white sm:text-[1.9rem]">
                 Pochacca<span className="text-[#F9A8C9]">Shop</span>
               </span>
               <Huellita size={14} className="absolute -right-4 -top-2 sm:-right-5 sm:-top-3" />
@@ -184,7 +184,7 @@ export default function HeaderBar({ user, perfil, piezas = 0, busqueda, setBusqu
           </form>
 
           {/* ---- Botones ---- */}
-          <div ref={zonaBotones} className="relative ml-auto flex min-w-0 items-center gap-2 sm:gap-3">
+          <div ref={zonaBotones} className="relative ml-auto flex min-w-0 items-center gap-1 min-[360px]:gap-1.5 sm:gap-3">
             {/* Cuenta */}
             <button
               ref={botonCuenta}
@@ -193,14 +193,14 @@ export default function HeaderBar({ user, perfil, piezas = 0, busqueda, setBusqu
               aria-label={user ? "Menú de mi cuenta" : "Iniciar sesión o crear cuenta"}
               aria-expanded={user ? menuCuenta : undefined}
               aria-controls={user && menuCuenta ? "menu-cuenta" : undefined}
-              className={`${glassBase} h-12 gap-2 border-sky-200/60 px-2.5 focus-visible:ring-sky-300/50 sm:h-14 sm:gap-3 sm:px-4 lg:min-w-[15rem]`}
+              className={`${glassBase} h-11 min-w-11 justify-center gap-2 border-sky-200/60 px-1.5 focus-visible:ring-sky-300/50 sm:h-14 sm:gap-3 sm:px-4 lg:min-w-[15rem]`}
               style={{
                 background: "linear-gradient(160deg, rgba(96,165,250,.30) 0%, rgba(30,64,175,.35) 55%, rgba(12,30,90,.55) 100%)",
                 boxShadow: "0 0 0 1px rgba(191,219,254,.25), 0 0 20px rgba(96,165,250,.35), inset 0 1px 1px rgba(255,255,255,.45), inset 0 -6px 12px rgba(147,197,253,.12)",
               }}
             >
               <Destello className="left-1.5 top-0.5 pocha-brillo" size={14} />
-              <ImgSegura src="/icon-cuenta-kawaii.png" alt="" className="h-8 w-8 shrink-0 sm:h-10 sm:w-10" fallback={SvgCuenta} />
+              <ImgSegura src="/icon-cuenta-kawaii.png" alt="" className="h-7 w-7 shrink-0 sm:h-10 sm:w-10" fallback={SvgCuenta} />
               <span className="hidden h-8 shrink-0 border-l border-dotted border-white/40 sm:block" aria-hidden="true" />
               <span className="hidden min-w-0 flex-1 flex-col text-left leading-tight sm:flex">
                 <span className="truncate text-[0.95rem] font-semibold text-white lg:text-base">{titulo}</span>
@@ -229,19 +229,19 @@ export default function HeaderBar({ user, perfil, piezas = 0, busqueda, setBusqu
               type="button"
               onClick={onCarrito}
               aria-label={`Abrir carrito, ${piezas} ${piezas === 1 ? "artículo" : "artículos"}`}
-              className={`${glassBase} h-12 shrink-0 gap-2 border-amber-300/70 px-2.5 focus-visible:ring-amber-300/50 sm:h-14 sm:gap-3 sm:px-4`}
+              className={`${glassBase} h-11 shrink-0 gap-1 border-amber-300/70 px-1.5 focus-visible:ring-amber-300/50 sm:h-14 sm:gap-3 sm:px-4`}
               style={{
                 background: "linear-gradient(160deg, rgba(253,230,138,.18) 0%, rgba(30,41,90,.35) 55%, rgba(12,24,70,.6) 100%)",
                 boxShadow: "0 0 0 1px rgba(252,211,77,.2), 0 0 20px rgba(251,191,36,.28), inset 0 1px 1px rgba(255,255,255,.4), inset 0 -6px 12px rgba(251,191,36,.10)",
               }}
             >
-              <ImgSegura src="/icon-bolsa-kawaii.png" alt="" className="h-8 w-8 shrink-0 sm:h-10 sm:w-10" fallback={SvgBolsa} />
+              <ImgSegura src="/icon-bolsa-kawaii.png" alt="" className="h-7 w-7 shrink-0 sm:h-10 sm:w-10" fallback={SvgBolsa} />
               <span className="hidden h-8 shrink-0 border-l border-dotted border-white/40 sm:block" aria-hidden="true" />
               <span className="hidden text-base font-semibold text-white sm:block">Mi bolsa</span>
               {/* Badge en HTML/CSS: crece con el número, nunca se recorta */}
               <span
                 aria-live="polite"
-                className={`relative grid h-8 min-w-8 shrink-0 place-items-center rounded-full px-2 text-base font-extrabold leading-none text-[#0B1D3A] sm:h-10 sm:min-w-10 sm:text-lg ${piezas === 0 ? "opacity-70" : ""}`}
+                className={`relative grid h-7 min-w-7 shrink-0 place-items-center rounded-full px-1.5 text-sm font-extrabold leading-none text-[#0B1D3A] sm:h-10 sm:min-w-10 sm:px-2 sm:text-lg ${piezas === 0 ? "opacity-70" : ""}`}
                 style={{ background: "radial-gradient(circle at 35% 30%, #FFF3B0 0%, #FDE68A 55%, #FACC15 100%)", boxShadow: "0 2px 8px rgba(250,204,21,.45), inset 0 -2px 4px rgba(217,119,6,.25)" }}
               >
                 {textoPiezas}
@@ -253,7 +253,7 @@ export default function HeaderBar({ user, perfil, piezas = 0, busqueda, setBusqu
       </div>
 
       {/* ---- Franja: ubicación + navegación secundaria (en escritorio van en la misma línea) ---- */}
-      <div className="relative mx-auto mt-1 max-w-7xl bg-transparent">
+      <div className="relative mx-auto mt-1 max-w-[78rem] bg-transparent">
         {ubicacion && (
           <div className="flex px-2 lg:absolute lg:inset-y-0 lg:left-2 lg:z-10 lg:max-w-[14rem] lg:items-center xl:max-w-[17rem] lg:px-0">{ubicacion}</div>
         )}
