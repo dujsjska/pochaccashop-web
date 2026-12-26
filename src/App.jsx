@@ -61,7 +61,7 @@ function Tienda() {
 
   // Líneas, selección, guardados y totales (subtotal y envío solo cuentan lo marcado)
   const carritoEstado = useCarritoEstado({ carrito, setCarrito, productos });
-  const { itemsSeleccionados, piezas, subtotal } = carritoEstado;
+  const { itemsSeleccionados, piezas, subtotal, total } = carritoEstado;
 
   // Comprar y opinar requieren cuenta. `trasEntrar` es lo que sigue al iniciar sesión desde el modal
   const trasEntrar = useRef(null);
@@ -75,7 +75,7 @@ function Tienda() {
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Formulario, pedido, aviso de Mercado Pago y envío a /api/crear-pedido o /api/crear-pago
-  const checkout = useCheckout({ user, cargandoSesion: cargando, perfil, getToken, items: itemsSeleccionados, setCarrito, recargar, pedirCuenta });
+  const checkout = useCheckout({ user, cargandoSesion: cargando, perfil, getToken, items: itemsSeleccionados, total, setCarrito, recargar, pedirCuenta });
 
   useEffect(() => {
     try { localStorage.setItem(CLAVE_CARRITO, JSON.stringify(carrito)); } catch {}

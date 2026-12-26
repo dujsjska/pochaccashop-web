@@ -40,7 +40,7 @@ const ENVIO_VACIO = { nombre: "", telefono: "", ...DIRECCION_VACIA };
 const soloEnvio = (d) => Object.fromEntries(Object.keys(ENVIO_VACIO).map((k) => [k, String(d[k] ?? "").replace(/\s+/g, " ").trim()]));
 const COLUMNAS = `id, predeterminada, ${Object.keys(ENVIO_VACIO).join(", ")}`;
 
-export default function useCheckout({ user, cargandoSesion, perfil, getToken, items, setCarrito, recargar, pedirCuenta }) {
+export default function useCheckout({ user, cargandoSesion, perfil, getToken, items, total, setCarrito, recargar, pedirCuenta }) {
   const [metodoPago, setMetodoPago] = useState(null); // null (sin elegir) | spei | mp
   const [cliente, setCliente] = useState({ nombre: "", telefono: "", correo: "" });
   const [enviando, setEnviando] = useState(false);
@@ -212,7 +212,8 @@ export default function useCheckout({ user, cargandoSesion, perfil, getToken, it
     return () => window.removeEventListener("pageshow", restaurada);
   }, []);
 
-  // Envía el pedido al servidor. El servidor ignora precios del cliente y calcula el total real.
+  // Envía el pedido al servidor. El servidor ignora precios del cliente y calcula el total real;
+  // total_esperado solo sirve para avisar (409) si difiere del que se está mostrando.
   // SPEI → /api/crear-pedido (muestra los datos de transferencia)
   // Tarjeta / OXXO → /api/crear-pago (redirige al checkout de Mercado Pago)
   const confirmarPedido = async () => {
@@ -257,13 +258,16 @@ export default function useCheckout({ user, cargandoSesion, perfil, getToken, it
           cliente_telefono: telefono,
           ...(esMP ? { cliente_correo: correo } : { metodo_pago: "spei", ...(correo ? { cliente_correo: correo } : {}) }),
           direccion_envio: direccion,
+          total_esperado: Math.round((total - descuento) * 100) / 100, // el mismo que muestra el botón
           ...(codigoCupon ? { cupon_codigo: codigoCupon } : {}),
           items: items.map((p) => ({ producto_id: p.id, ...(p.variante_id ? { variante_id: p.variante_id } : {}), cantidad: p.cantidad })),
         }),
       });
       const data = await resp.json().catch(() => null);
       if (!resp.ok || !data?.ok) {
-        if (resp.status === 409) recargar(); // el inventario cambió: recarga existencias
+        if (resp.status === 409) recargar(); // cambió el inventario o el total: recarga precios y existencias
+        // El descuento pudo cambiar aunque el subtotal no: se vuelve a consultar
+        if (data?.codigo === "TOTAL_CAMBIO") setIntentoCupon((n) => n + 1);
         if (resp.status === 422) setIntentoCupon((n) => n + 1); // el cupón cambió: se vuelve a consultar
         throw new Error(data?.error || "No se pudo registrar tu pedido. Inténtalo de nuevo.");
       }

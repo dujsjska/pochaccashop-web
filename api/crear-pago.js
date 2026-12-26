@@ -8,6 +8,7 @@ import { calcularMayoreo } from "../src/utils/mayoreo.js";
 import { consultarCupon, normalizarCodigo } from "./_cupones.js";
 import { buscarPedidoPendiente } from "./_pedidoPendiente.js";
 import { reservarStock } from "./_reserva.js";
+import { cambioDeTotal } from "./_total.js";
 import { ErrorNoAplica, leerOrden, sinCuerpo } from "./_mp.js";
 
 const ENVIO_GRATIS = 1500;
@@ -233,6 +234,9 @@ export default async function handler(req, res) {
     // El envío gratis se decide con el subtotal antes del cupón
     const totalC = subtotalC - descuentoC + envioC;
     const total = totalC / 100;
+    // Antes de escribir o cobrar: si el cliente vio otro total, debe revisarlo
+    const cambio = cambioDeTotal(req.body, total);
+    if (cambio) return res.status(409).json(cambio);
 
     // El total puede diferir si cambiaron el cupón o el envío: entonces ya no es el mismo pedido
     if (previo && (aCentavos(previo.total) !== totalC || aCentavos(previo.descuento_mxn) !== descuentoC)) previo = null;

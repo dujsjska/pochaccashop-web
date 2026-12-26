@@ -13,6 +13,7 @@ import { validarDireccion } from "./_direccion.js";
 import { calcularMayoreo } from "../src/utils/mayoreo.js";
 import { consultarCupon, normalizarCodigo } from "./_cupones.js";
 import { reservarStock } from "./_reserva.js";
+import { cambioDeTotal } from "./_total.js";
 import {
   enviarCorreo,
   plantillaPedidoSPEI,
@@ -188,6 +189,9 @@ export default async function handler(req, res) {
     }
     // El envío gratis se decide con el subtotal antes del cupón
     const total = redondear(subtotal - descuento + envio);
+    // Antes de escribir nada: si el cliente vio otro total, debe revisarlo
+    const cambio = cambioDeTotal(req.body, total);
+    if (cambio) return res.status(409).json(cambio);
 
     // 3) Inserta el pedido con folio único (reintenta si el folio ya existe)
     let pedido = null;
