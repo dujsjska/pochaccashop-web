@@ -234,33 +234,39 @@ const acciones = {
     };
   },
 
+  // La transición se valida y el stock se mueve en la base, en una sola transacción (cambiar_estado_pedido)
   async cambiar_estado(sb, b) {
     if (!idValido(b.id)) throw fallo(400, "Falta el id del pedido.");
     if (!ESTADOS.includes(b.estado)) throw fallo(400, "Estado no válido.");
-    const actual = datos(await sb.from("pedidos").select("id, estado").eq("id", b.id).maybeSingle());
-    if (!actual) throw fallo(404, "Pedido no encontrado.");
-    if (actual.estado === b.estado) return { pedido: actual, stock_descontado: false, ajustes: [] };
-
-    // El filtro .eq("estado", actual.estado) evita descontar dos veces si se hace doble clic
-    const pedido = datos(
-      await sb.from("pedidos").update({ estado: b.estado }).eq("id", b.id).eq("estado", actual.estado).select("*").maybeSingle()
+    const r = datos(
+      await sb.rpc("cambiar_estado_pedido", {
+        p_pedido: b.id,
+        p_estado: b.estado,
+        p_esperado: ESTADOS.includes(b.estado_actual) ? b.estado_actual : null,
+      })
     );
-    if (!pedido) throw fallo(409, "El pedido cambió mientras lo editabas. Recarga la lista.");
+    if (r.resultado === "no_encontrado") throw fallo(404, "Pedido no encontrado.");
+    if (r.resultado === "conflicto") throw fallo(409, "El pedido cambió mientras lo editabas. Recarga la lista.");
+    if (r.resultado === "transicion_invalida") throw fallo(409, `No se puede pasar un pedido de "${r.estado_actual}" a "${b.estado}".`);
 
-    // Idempotente en la base: no descuenta dos veces aunque el estado vaya y regrese
-    let ajustes = [];
-    if (["pagado", "enviado", "entregado"].includes(b.estado)) {
-      ajustes = datos(await sb.rpc("descontar_stock_pedido", { p_pedido: String(b.id) })) || [];
-    }
+    const pedido = r.pedido;
+    const ajustes = r.ajustes || [];
 
     // Correo de pago confirmado: solo si este request fue el que realmente cambió el estado a "pagado"
-    // (el update condicionado de arriba garantiza que un doble clic no llegue hasta aquí dos veces).
+    // (con el pedido bloqueado en la base, un doble clic recibe "sin_cambio").
     let correo = { enviado: false, motivo: "no_aplica" };
-    if (b.estado === "pagado" && actual.estado !== "pagado") {
+    if (r.resultado === "ok" && b.estado === "pagado") {
       correo = await enviarCorreoPagoConfirmado(sb, pedido);
     }
 
-    return { pedido, stock_descontado: ajustes.length > 0, ajustes, correo };
+    return {
+      pedido,
+      stock_descontado: ajustes.length > 0,
+      ajustes,
+      stock_repuesto: (r.repuestos || []).length > 0,
+      sin_reponer: r.sin_reponer || 0,
+      correo,
+    };
   },
 
   async listar_productos(sb) {

@@ -6,6 +6,8 @@ import AsistenciaTab, { llamarAsistencia } from "./components/AsistenciaTab.jsx"
 
 const CLAVE = "pochacca-admin-pass";
 const ESTADOS = ["pendiente", "pagado", "enviado", "entregado", "cancelado"];
+// Solo para el selector: quien valida es la base (función cambiar_estado_pedido)
+const TRANSICIONES = { pendiente: ["pagado", "cancelado"], pagado: ["enviado", "cancelado"], enviado: ["entregado", "cancelado"] };
 const COLOR_ESTADO = {
   pendiente: "bg-amber-100 text-amber-800",
   pagado: "bg-green-100 text-green-800",
@@ -269,13 +271,18 @@ function PedidosTab({ api, avisar, imprimir }) {
 
   const cambiar = async (p, nuevo) => {
     if (nuevo === p.estado) return;
-    if (p.estado === "pendiente" && nuevo === "pagado" && !window.confirm(`Al marcar ${p.folio} como pagado se descontará el stock de sus productos. ¿Continuar?`)) return;
-    if (nuevo === "cancelado" && !window.confirm(`¿Cancelar el pedido ${p.folio}? (No se regresa el stock automáticamente.)`)) return;
+    if (nuevo === "pagado" && !window.confirm(`Al marcar ${p.folio} como pagado se descontará el stock de sus productos. ¿Continuar?`)) return;
+    if (nuevo === "cancelado") {
+      const detalle = p.estado === "pendiente" ? "" : " Las piezas descontadas regresarán al inventario. El dinero NO se reembolsa desde aquí.";
+      if (!window.confirm(`¿Cancelar el pedido ${p.folio}?${detalle} Un pedido cancelado ya no se puede reactivar.`)) return;
+    }
     setGuardando(p.id);
     try {
-      const d = await api("cambiar_estado", { id: p.id, estado: nuevo });
+      const d = await api("cambiar_estado", { id: p.id, estado: nuevo, estado_actual: p.estado });
       setPedidos((l) => l.map((x) => (x.id === p.id ? { ...x, estado: d.pedido.estado } : x)));
-      avisar(d.stock_descontado ? `${p.folio}: pagado y stock descontado` : `${p.folio}: ${nuevo}`);
+      if (d.sin_reponer) avisar(`${p.folio}: cancelado, pero ${d.sin_reponer} pieza(s) no se pudieron reponer. Ajusta el stock a mano.`, true);
+      else if (d.stock_repuesto) avisar(`${p.folio}: cancelado y stock repuesto`);
+      else avisar(d.stock_descontado ? `${p.folio}: ${nuevo} y stock descontado` : `${p.folio}: ${nuevo}`);
     } catch (e) {
       avisar(e.message, true);
       if (/cambió/.test(e.message)) cargar();
@@ -367,11 +374,11 @@ function PedidosTab({ api, avisar, imprimir }) {
                 <select
                   aria-label={`Estado de ${p.folio}`}
                   value={p.estado}
-                  disabled={guardando === p.id}
+                  disabled={guardando === p.id || !TRANSICIONES[p.estado]?.length}
                   onChange={(e) => cambiar(p, e.target.value)}
                   className="rounded-xl border border-slate-300 bg-white px-3 py-2 text-sm font-semibold capitalize"
                 >
-                  {ESTADOS.map((e) => <option key={e} value={e}>{e}</option>)}
+                  {[p.estado, ...(TRANSICIONES[p.estado] || [])].map((e) => <option key={e} value={e}>{e}</option>)}
                 </select>
                 <button className={btnLinea} onClick={() => imprimir(p)}>Imprimir nota/guía</button>
               </div>
