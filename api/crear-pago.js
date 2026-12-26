@@ -7,12 +7,18 @@ import { validarDireccion, resumenEnvio } from "./_direccion.js";
 import { calcularMayoreo } from "../src/utils/mayoreo.js";
 import { consultarCupon, normalizarCodigo } from "./_cupones.js";
 import { buscarPedidoPendiente } from "./_pedidoPendiente.js";
-import { ErrorNoAplica, leerOrden } from "./_mp.js";
+import { ErrorNoAplica, leerOrden, sinCuerpo } from "./_mp.js";
 
 const ENVIO_GRATIS = 1500;
 const COSTO_ENVIO = 99;
 
 const MP_ORDERS_URL = "https://api.mercadopago.com/v1/orders";
+// Entre las dos llamadas suman 15 s como máximo; el resto de maxDuration (30 s, en vercel.json)
+// queda para Supabase y para revertir el pedido antes de que Vercel corte la función
+const TIMEOUT_CONSULTA_MP = 5000;
+const TIMEOUT_CREAR_ORDEN_MP = 10000;
+const MENSAJE_TIMEOUT_MP = "Mercado Pago está tardando demasiado en responder. Inténtalo de nuevo en unos minutos.";
+const MENSAJE_SIN_CONEXION_MP = "No pudimos conectar con Mercado Pago. Inténtalo de nuevo.";
 const MAX_ITEMS = 50;
 const MAX_CANTIDAD = 999;
 const LARGO_FOLIO = 5;
@@ -111,12 +117,18 @@ async function revertirPedido(supabase, pedidoId) {
 async function ordenAnterior(referencia) {
   if (!String(referencia ?? "").startsWith("ORD")) return null;
   try {
-    return await leerOrden(referencia);
+    return await leerOrden(referencia, { timeoutMs: TIMEOUT_CONSULTA_MP });
   } catch (e) {
     if (e instanceof ErrorNoAplica) return null;
     console.error("crear-pago: no se pudo consultar la orden anterior", referencia, e);
-    throw new ErrorPedido(502, "No pudimos conectar con Mercado Pago. Inténtalo de nuevo.", { causa: e?.message });
+    throw errorConexionMP(e.cause ?? e);
   }
+}
+
+// 504 si se agotó el tiempo, 502 para cualquier otro fallo de red
+function errorConexionMP(e) {
+  const agotado = e?.name === "TimeoutError";
+  return new ErrorPedido(agotado ? 504 : 502, agotado ? MENSAJE_TIMEOUT_MP : MENSAJE_SIN_CONEXION_MP, { causa: e?.message });
 }
 
 const conDebug = process.env.DEBUG_PAGOS === "1";
@@ -326,13 +338,15 @@ export default async function handler(req, res) {
           "X-Idempotency-Key": randomUUID(),
         },
         body: JSON.stringify(ordenMP),
-        signal: AbortSignal.timeout(20000),
+        signal: AbortSignal.timeout(TIMEOUT_CREAR_ORDEN_MP),
       });
-      datosMP = await respMP.json().catch(() => null);
+      datosMP = await respMP.json().catch(sinCuerpo);
     } catch (e) {
+      // Aunque Mercado Pago llegara a crear la orden, el cliente nunca recibió su checkout_url y no
+      // puede pagarla: es seguro borrar el pedido nuevo. El folio queda en el log para rastrearla.
       await revertir();
-      console.error("crear-pago: no se pudo conectar con Mercado Pago", e);
-      throw new ErrorPedido(502, "No pudimos conectar con Mercado Pago. Inténtalo de nuevo.", { causa: e?.message });
+      console.error("crear-pago: no se obtuvo respuesta de Mercado Pago", pedido.folio, e);
+      throw errorConexionMP(e);
     }
 
     const checkoutUrl = datosMP?.checkout_url;

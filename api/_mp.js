@@ -92,14 +92,20 @@ export function crearSupabase() {
   });
 }
 
-export async function consultarMP(ruta) {
+/** Para resp.json(): un cuerpo ilegible es null, pero un timeout a media respuesta se propaga. */
+export function sinCuerpo(e) {
+  if (e?.name === "TimeoutError") throw e;
+  return null;
+}
+
+export async function consultarMP(ruta, { timeoutMs = TIMEOUT_MP } = {}) {
   let resp, datos;
   try {
     resp = await fetch(`${MP_API}${ruta}`, {
       headers: { Authorization: `Bearer ${process.env.MP_ACCESS_TOKEN}` },
-      signal: AbortSignal.timeout(TIMEOUT_MP),
+      signal: AbortSignal.timeout(timeoutMs),
     });
-    datos = await resp.json().catch(() => null);
+    datos = await resp.json().catch(sinCuerpo);
   } catch (e) {
     throw new ErrorTemporal("No se pudo conectar con Mercado Pago", { cause: e });
   }
@@ -139,7 +145,7 @@ export function normalizarPago(p, id) {
   };
 }
 
-export const leerOrden = async (id) => normalizarOrden(await consultarMP(`/v1/orders/${encodeURIComponent(id)}`), id);
+export const leerOrden = async (id, opciones) => normalizarOrden(await consultarMP(`/v1/orders/${encodeURIComponent(id)}`, opciones), id);
 export const leerPago = async (id) => normalizarPago(await consultarMP(`/v1/payments/${encodeURIComponent(id)}`), id);
 
 // ───────────────────────── Firma ─────────────────────────
