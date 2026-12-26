@@ -4,14 +4,43 @@ import { X, CheckCircle2, Truck, Clock, XCircle, ShoppingBag, Gift } from "lucid
 import { ENVIO_GRATIS, mxn, btn } from "../config/tienda";
 import { alClicEnlace, RUTA_REGALOS } from "../hooks/useRuta";
 
-// Aviso que se muestra al volver de Mercado Pago (?pago=exito|pendiente|fallo&folio=PS-XXXXX)
+// Aviso que se muestra al volver de Mercado Pago (?pago=exito|pendiente|fallo&folio=PS-XXXXX).
+// "exito" solo aparece cuando el servidor confirma el pago (ver useCheckout).
 const AVISOS_PAGO = {
   exito: {
     Icono: CheckCircle2,
     clase: "border-green-300 bg-green-50 text-green-900",
     icono: "text-green-600",
     titulo: "¡Gracias por tu compra!",
-    texto: (f) => `Recibimos tu pago${f ? ` del pedido ${f}` : ""}. Lo estamos confirmando y te contactaremos para coordinar tu envío.`,
+    texto: (f) => `Confirmamos el pago${f ? ` del pedido ${f}` : ""}. Te contactaremos para coordinar tu envío.`,
+  },
+  verificando: {
+    Icono: Clock,
+    clase: "border-sky-300 bg-sky-50 text-sky-900",
+    icono: "text-sky-600",
+    titulo: "Verificando tu pago…",
+    texto: (f) => `Estamos consultando el estado${f ? ` del pedido ${f}` : " de tu pedido"}. Puede tardar unos segundos.`,
+  },
+  sin_confirmar: {
+    Icono: Clock,
+    clase: "border-amber-300 bg-amber-50 text-amber-900",
+    icono: "text-amber-600",
+    titulo: "Aún no podemos confirmar tu pago",
+    texto: (f) => `Todavía no aparece como pagado${f ? ` el pedido ${f}` : ""}. Si ya pagaste, no vuelvas a hacerlo: recarga la página en unos minutos. Tu carrito sigue guardado.`,
+  },
+  sin_sesion: {
+    Icono: Clock,
+    clase: "border-amber-300 bg-amber-50 text-amber-900",
+    icono: "text-amber-600",
+    titulo: "Inicia sesión para verificar tu pago",
+    texto: (f) => `Con la cuenta con la que compraste podremos consultar${f ? ` el pedido ${f}` : " tu pedido"}. Si ya pagaste, no vuelvas a hacerlo.`,
+  },
+  cancelado: {
+    Icono: XCircle,
+    clase: "border-red-300 bg-red-50 text-red-900",
+    icono: "text-red-600",
+    titulo: "Tu pedido aparece cancelado",
+    texto: (f) => `El pedido${f ? ` ${f}` : ""} está cancelado. Si se te hizo un cargo, contáctanos antes de volver a pagar.`,
   },
   pendiente: {
     Icono: Clock,

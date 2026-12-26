@@ -2,13 +2,37 @@
 // Estado y lógica del checkout (SPEI / Mercado Pago). Se llama desde App y no desde CarritoPage para que:
 //  - lo escrito sobreviva al cambiar de vista,
 //  - App pueda mostrar <AvisoPago> y reiniciar `pedidoCreado` cuando se agrega un producto.
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { CLAVE_PEDIDOS, leer, guardar, CORREO_VALIDO } from "../config/tienda";
 import { supabase } from "../lib/supabase";
 import { DIRECCION_VACIA, validarEnvio } from "../lib/direccion";
 
-// Líneas enviadas a Mercado Pago: al volver con pago exitoso solo se quitan esas del carrito
+// Líneas enviadas a Mercado Pago: cuando el servidor confirma el pago solo se quitan esas del carrito
 const CLAVE_COMPRA_MP = "pochacca-compra-mp"; // { folio, llaves }
+const FOLIO = /^PS-[A-Z0-9]{5}$/;
+const ESPERAS_PAGO = [0, 2000, 4000, 6000, 8000]; // el webhook puede tardar unos segundos en confirmar
+
+// Lo que dice la URL al volver de Mercado Pago. No prueba que se haya pagado.
+function leerRetornoMP() {
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const tipo = params.get("pago");
+    if (!["exito", "pendiente", "fallo"].includes(tipo)) return null;
+    const folio = (params.get("folio") || "").toUpperCase();
+    return { tipo, folio: FOLIO.test(folio) ? folio : "" };
+  } catch { return null; }
+}
+
+// Pregunta al servidor por el pedido: "pagado" | "pendiente" | "cancelado", o null si no se pudo saber
+async function consultarPago(folio, token, signal) {
+  try {
+    const resp = await fetch(`/api/estado-pago?folio=${encodeURIComponent(folio)}`, { headers: { Authorization: `Bearer ${token}` }, signal });
+    if (resp.status === 404) return { estado: null, definitivo: true };
+    const data = await resp.json().catch(() => null);
+    return { estado: resp.ok && data?.ok ? data.estado : null };
+  } catch { return { estado: null }; }
+}
+
 const sinLlaves = (carrito, llaves) => Object.fromEntries(Object.entries(carrito).filter(([k]) => !llaves.includes(k)));
 
 // Campos de la dirección de envío (mismos nombres que la tabla direcciones_envio y que valida el servidor)
@@ -16,13 +40,17 @@ const ENVIO_VACIO = { nombre: "", telefono: "", ...DIRECCION_VACIA };
 const soloEnvio = (d) => Object.fromEntries(Object.keys(ENVIO_VACIO).map((k) => [k, String(d[k] ?? "").replace(/\s+/g, " ").trim()]));
 const COLUMNAS = `id, predeterminada, ${Object.keys(ENVIO_VACIO).join(", ")}`;
 
-export default function useCheckout({ user, perfil, getToken, items, setCarrito, recargar, pedirCuenta }) {
+export default function useCheckout({ user, cargandoSesion, perfil, getToken, items, setCarrito, recargar, pedirCuenta }) {
   const [metodoPago, setMetodoPago] = useState(null); // null (sin elegir) | spei | mp
   const [cliente, setCliente] = useState({ nombre: "", telefono: "", correo: "" });
   const [enviando, setEnviando] = useState(false);
   const [errorPedido, setErrorPedido] = useState("");
   const [pedidoCreado, setPedidoCreado] = useState(null); // { folio, total, nombre } (solo SPEI)
-  const [avisoPago, setAvisoPago] = useState(null); // { tipo: exito|pendiente|fallo, folio } al volver de Mercado Pago
+  const [retornoMP] = useState(leerRetornoMP);
+  // { tipo: exito|pendiente|fallo|verificando|sin_confirmar|sin_sesion|cancelado, folio }
+  const [avisoPago, setAvisoPago] = useState(() =>
+    retornoMP && { ...retornoMP, tipo: retornoMP.tipo === "exito" ? "verificando" : retornoMP.tipo });
+  const porVerificar = useRef(retornoMP?.tipo === "exito" ? retornoMP : null); // retorno "exito" sin resolver
   const [libreta, setLibreta] = useState({ dueno: null, lista: null, aviso: "" });
   const [seleccion, setSeleccion] = useState(null); // null = predeterminada | id | "otra"
   const [dir, setDir] = useState(ENVIO_VACIO); // captura manual
@@ -121,29 +149,61 @@ export default function useCheckout({ user, perfil, getToken, items, setCarrito,
     }));
   }, [elegida?.id, metodoPago]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Al volver de Mercado Pago: lee ?pago=...&folio=..., muestra el aviso y, si fue exitoso, vacía el carrito
+  // Al volver de Mercado Pago se limpia la URL para que al recargar no se repita el aviso
   useEffect(() => {
-    let params;
-    try { params = new URLSearchParams(window.location.search); } catch { return; }
-    const pago = params.get("pago");
-    if (!["exito", "pendiente", "fallo"].includes(pago)) return;
-    const folio = (params.get("folio") || "").toUpperCase();
-    setAvisoPago({ tipo: pago, folio: /^PS-[A-Z0-9]{5}$/.test(folio) ? folio : "" });
-    if (pago === "exito") {
-      const compra = leer(CLAVE_COMPRA_MP, null);
-      // Sin registro de la compra (otro navegador o versión anterior) se vacía todo, como antes
-      if (Array.isArray(compra?.llaves) && (!folio || compra.folio === folio)) setCarrito((c) => sinLlaves(c, compra.llaves));
-      else setCarrito({});
-      try { localStorage.removeItem(CLAVE_COMPRA_MP); } catch {}
-      setPedidoCreado(null);
-    }
-    // Limpia la URL para que al recargar no se repita el aviso
+    if (!retornoMP) return;
+    const params = new URLSearchParams(window.location.search);
     params.delete("pago");
     params.delete("folio");
     const resto = params.toString();
     try { window.history.replaceState(null, "", window.location.pathname + (resto ? `?${resto}` : "") + window.location.hash); } catch {}
     window.scrollTo({ top: 0 });
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // El éxito y la limpieza del carrito dependen solo del estado del pedido en el servidor.
+  // También se revisa al abrir la tienda si quedó una compra sin confirmar (OXXO, webhook tardío).
+  useEffect(() => {
+    if (cargandoSesion) return undefined;
+    const retorno = porVerificar.current;
+    const folio = retorno?.folio || leer(CLAVE_COMPRA_MP, null)?.folio;
+    // Solo actualiza el aviso del retorno: si ya se cerró, no se vuelve a abrir
+    const avisar = (tipo) => { if (retorno) setAvisoPago((a) => a && { tipo, folio: retorno.folio }); };
+    if (!user) return avisar("sin_sesion");
+    if (!FOLIO.test(folio ?? "")) return avisar("sin_confirmar");
+
+    const control = new AbortController();
+    let espera;
+    (async () => {
+      avisar("verificando");
+      // Sin retorno de pago basta una consulta silenciosa
+      for (const ms of retorno ? ESPERAS_PAGO : [0]) {
+        await new Promise((listo) => { espera = setTimeout(listo, ms); });
+        const token = await getToken();
+        const { estado, definitivo } = token ? await consultarPago(folio, token, control.signal) : { estado: null };
+        if (control.signal.aborted) return;
+
+        if (estado === "pagado" || estado === "cancelado") {
+          porVerificar.current = null;
+          const compra = leer(CLAVE_COMPRA_MP, null);
+          // Sin registro local de esta compra no se toca el carrito
+          const esLaCompra = compra?.folio === folio && Array.isArray(compra.llaves);
+          if (esLaCompra) {
+            if (estado === "pagado") {
+              setCarrito((c) => sinLlaves(c, compra.llaves));
+              setPedidoCreado(null);
+            }
+            try { localStorage.removeItem(CLAVE_COMPRA_MP); } catch {}
+          }
+          if (estado === "cancelado") return avisar("cancelado");
+          if (retorno || esLaCompra) setAvisoPago({ tipo: "exito", folio });
+          return;
+        }
+        if (definitivo) break;
+      }
+      avisar("sin_confirmar");
+    })();
+    return () => { control.abort(); clearTimeout(espera); };
+  }, [cargandoSesion, user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Si el cliente regresa con "Atrás" desde Mercado Pago, la página puede restaurarse con el botón bloqueado
   useEffect(() => {
@@ -212,7 +272,7 @@ export default function useCheckout({ user, perfil, getToken, items, setCarrito,
         if (typeof data.checkout_url !== "string" || !/^https:\/\//i.test(data.checkout_url)) {
           throw new Error("No pudimos abrir Mercado Pago. Inténtalo de nuevo.");
         }
-        // El carrito se conserva: lo comprado se quita al volver con ?pago=exito
+        // El carrito se conserva: lo comprado se quita cuando el servidor confirma el pago
         guardar(CLAVE_COMPRA_MP, { folio: data.folio, llaves });
         redirigiendo = true;
         window.location.assign(data.checkout_url);

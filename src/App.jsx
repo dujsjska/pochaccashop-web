@@ -39,7 +39,7 @@ function DatosContacto() {
 }
 
 function Tienda() {
-  const { user, perfil, getToken, cerrarSesion } = useAuth();
+  const { user, perfil, cargando, getToken, cerrarSesion } = useAuth();
   const [busqueda, setBusqueda] = useState("");
   const [carrito, setCarrito] = useState(leerCarrito); // { llave: cantidad } · llave = producto_id o producto_id:variante_id
   const { productos, estado, errorVariantes, recargar } = useProductos();
@@ -75,7 +75,7 @@ function Tienda() {
   }, [user?.id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // Formulario, pedido, aviso de Mercado Pago y envío a /api/crear-pedido o /api/crear-pago
-  const checkout = useCheckout({ user, perfil, getToken, items: itemsSeleccionados, setCarrito, recargar, pedirCuenta });
+  const checkout = useCheckout({ user, cargandoSesion: cargando, perfil, getToken, items: itemsSeleccionados, setCarrito, recargar, pedirCuenta });
 
   useEffect(() => {
     try { localStorage.setItem(CLAVE_CARRITO, JSON.stringify(carrito)); } catch {}
