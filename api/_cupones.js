@@ -26,10 +26,12 @@ export function evaluarCupon(c, subtotal) {
   return { valido: true, descuento, mensaje: `Cupón aplicado: ahorras ${mxn(descuento)}.` };
 }
 
-export async function consultarCupon(supabase, codigo, subtotal) {
+// usoPropio: el pedido que se está reintentando ya apartó un uso, que no debe contar en su contra
+export async function consultarCupon(supabase, codigo, subtotal, { usoPropio = false } = {}) {
   const limpio = normalizarCodigo(codigo);
   if (!CODIGO_VALIDO.test(limpio)) return { codigo: limpio, ...rechazo("Ese cupón no existe.") };
   const { data, error } = await supabase.from("cupones").select("*").eq("codigo", limpio).maybeSingle();
   if (error) throw error;
-  return { codigo: limpio, ...evaluarCupon(data, subtotal) };
+  const cupon = data && usoPropio ? { ...data, usos_actuales: data.usos_actuales - 1 } : data;
+  return { codigo: limpio, ...evaluarCupon(cupon, subtotal) };
 }

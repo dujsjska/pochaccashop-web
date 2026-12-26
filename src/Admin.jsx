@@ -25,6 +25,9 @@ const metodoTexto = (m) => {
   if (v === "tarjeta" || v === "mp" || v === "mercadopago") return "Tarjeta / OXXO (Mercado Pago)";
   return m || "—";
 };
+// Checkout de Mercado Pago iniciado y sin pago confirmado (un SPEI pendiente sí requiere atención)
+const esperaPagoMP = (p) => p.estado === "pendiente" && ["tarjeta", "mp", "mercadopago"].includes(String(p.metodo_pago || "").toLowerCase());
+const SIN_PAGAR = "sin_pagar"; // filtro "Pendientes de pago"
 // Dirección del pedido: jsonb nuevo; en pedidos viejos, el texto antiguo si existe
 function leerEnvio(p) {
   const d = p.direccion_envio;
@@ -247,14 +250,21 @@ function PedidosTab({ api, avisar, imprimir }) {
   useEffect(() => { cargar(); }, [cargar]);
 
   const cuentas = useMemo(() => {
-    const c = { todos: pedidos.length };
-    for (const e of ESTADOS) c[e] = pedidos.filter((p) => p.estado === e).length;
+    const reales = pedidos.filter((p) => !esperaPagoMP(p));
+    const c = { todos: reales.length, [SIN_PAGAR]: pedidos.length - reales.length };
+    for (const e of ESTADOS) c[e] = reales.filter((p) => p.estado === e).length;
     return c;
   }, [pedidos]);
 
-  const visibles = useMemo(() => {
+  const [visibles, ocultos] = useMemo(() => {
     const t = normal(q.trim());
-    return pedidos.filter((p) => (filtro === "todos" || p.estado === filtro) && (!t || normal(`${p.folio} ${p.cliente_nombre} ${p.cliente_telefono}`).includes(t)));
+    const hallados = pedidos.filter((p) => !t || normal(`${p.folio} ${p.cliente_nombre} ${p.cliente_telefono}`).includes(t));
+    const lista = hallados.filter((p) =>
+      filtro === SIN_PAGAR ? esperaPagoMP(p) : !esperaPagoMP(p) && (filtro === "todos" || p.estado === filtro)
+    );
+    // Al buscar, avisa de las coincidencias que quedaron en la otra vista
+    const otros = t && filtro !== SIN_PAGAR ? hallados.filter(esperaPagoMP).length : 0;
+    return [lista, otros];
   }, [pedidos, filtro, q]);
 
   const cambiar = async (p, nuevo) => {
@@ -282,17 +292,26 @@ function PedidosTab({ api, avisar, imprimir }) {
       </div>
 
       <div className="flex gap-2 overflow-x-auto pb-1">
-        {["todos", ...ESTADOS].map((e) => (
+        {["todos", ...ESTADOS, SIN_PAGAR].map((e) => (
           <button
             key={e}
             onClick={() => setFiltro(e)}
             aria-pressed={filtro === e}
             className={`whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-semibold capitalize transition ${filtro === e ? "bg-blue-800 text-white shadow" : "border border-slate-200 bg-white text-slate-700 hover:border-blue-800"}`}
           >
-            {e} <span className="opacity-70">({cuentas[e] ?? 0})</span>
+            {e === SIN_PAGAR ? "Pendientes de pago" : e} <span className="opacity-70">({cuentas[e] ?? 0})</span>
           </button>
         ))}
       </div>
+
+      {filtro === SIN_PAGAR && (
+        <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-800">Checkouts de Mercado Pago sin pago confirmado. No los surtas: pasan solos a “pagado” cuando Mercado Pago aprueba el cobro.</p>
+      )}
+      {ocultos > 0 && (
+        <button className="text-sm font-semibold text-blue-700 underline" onClick={() => setFiltro(SIN_PAGAR)}>
+          Ver coincidencias en Pendientes de pago ({ocultos})
+        </button>
+      )}
 
       {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{error}</p>}
       {!cargando && !error && visibles.length === 0 && <p className="py-10 text-center text-slate-500">No hay pedidos con ese filtro.</p>}

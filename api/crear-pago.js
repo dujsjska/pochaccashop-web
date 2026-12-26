@@ -6,6 +6,8 @@ import { cargarVariantes, resolverLinea } from "./_variantes.js";
 import { validarDireccion, resumenEnvio } from "./_direccion.js";
 import { calcularMayoreo } from "../src/utils/mayoreo.js";
 import { consultarCupon, normalizarCodigo } from "./_cupones.js";
+import { buscarPedidoPendiente } from "./_pedidoPendiente.js";
+import { ErrorNoAplica, leerOrden } from "./_mp.js";
 
 const ENVIO_GRATIS = 1500;
 const COSTO_ENVIO = 99;
@@ -105,6 +107,18 @@ async function revertirPedido(supabase, pedidoId) {
   if (e2) console.error("crear-pago: no se pudo revertir el pedido", pedidoId, e2);
 }
 
+// Estado en Mercado Pago de la última orden de un pedido pendiente (null si no hay o no existe)
+async function ordenAnterior(referencia) {
+  if (!String(referencia ?? "").startsWith("ORD")) return null;
+  try {
+    return await leerOrden(referencia);
+  } catch (e) {
+    if (e instanceof ErrorNoAplica) return null;
+    console.error("crear-pago: no se pudo consultar la orden anterior", referencia, e);
+    throw new ErrorPedido(502, "No pudimos conectar con Mercado Pago. Inténtalo de nuevo.", { causa: e?.message });
+  }
+}
+
 const conDebug = process.env.DEBUG_PAGOS === "1";
 
 export default async function handler(req, res) {
@@ -189,9 +203,17 @@ export default async function handler(req, res) {
     }
 
     const envioC = subtotalC >= ENVIO_GRATIS * 100 ? 0 : COSTO_ENVIO * 100;
+    // Idempotencia: si volvió de Mercado Pago sin pagar, se reutiliza su pedido pendiente
+    let previo = await buscarPedidoPendiente(supabase, { user_id, lineas, cupon_codigo });
+    const orden = previo ? await ordenAnterior(previo.referencia_pago) : null;
+    if (orden?.aprobado) {
+      throw new ErrorPedido(409, `Ya recibimos el pago del pedido ${previo.folio} y lo estamos confirmando. No vuelvas a pagarlo.`);
+    }
+    if (orden?.cerrado) previo = null; // orden vencida o cancelada: se empieza un pedido nuevo
+
     let descuentoC = 0;
     if (cupon_codigo) {
-      const cupon = await consultarCupon(supabase, cupon_codigo, subtotalC / 100);
+      const cupon = await consultarCupon(supabase, cupon_codigo, subtotalC / 100, { usoPropio: Boolean(previo) });
       if (!cupon.valido) throw new ErrorPedido(422, cupon.mensaje);
       descuentoC = aCentavos(cupon.descuento);
     }
@@ -199,8 +221,28 @@ export default async function handler(req, res) {
     const totalC = subtotalC - descuentoC + envioC;
     const total = totalC / 100;
 
+    // El total puede diferir si cambiaron el cupón o el envío: entonces ya no es el mismo pedido
+    if (previo && (aCentavos(previo.total) !== totalC || aCentavos(previo.descuento_mxn) !== descuentoC)) previo = null;
+
     let pedido = null;
-    for (let intento = 0; intento < 5; intento++) {
+    if (previo) {
+      // Se actualizan contacto y dirección; el filtro por estado evita tocar un pedido recién pagado
+      const { data, error } = await supabase
+        .from("pedidos")
+        .update({ cliente_nombre, cliente_telefono, direccion_envio })
+        .eq("id", previo.id)
+        .eq("estado", "pendiente")
+        .select("id, folio")
+        .maybeSingle();
+      if (error) throw error;
+      if (!data) throw new ErrorPedido(409, `El pedido ${previo.folio} acaba de cambiar. Revisa su estado antes de pagar de nuevo.`);
+      pedido = data;
+    }
+    const reutilizado = Boolean(pedido);
+    // Solo se revierte un pedido creado en esta solicitud, nunca el reutilizado
+    const revertir = () => (reutilizado ? null : revertirPedido(supabase, pedido.id));
+
+    for (let intento = 0; !pedido && intento < 5; intento++) {
       const { data, error } = await supabase
         .from("pedidos")
         .insert({
@@ -223,16 +265,18 @@ export default async function handler(req, res) {
     }
     if (!pedido) throw new Error("No se pudo generar un folio único");
 
-    const { error: errItems } = await supabase
-      .from("pedido_items")
-      .insert(lineas.map(({ _nombre, _precioC, ...l }) => ({ pedido_id: pedido.id, ...l })));
+    const { error: errItems } = reutilizado
+      ? { error: null }
+      : await supabase
+          .from("pedido_items")
+          .insert(lineas.map(({ _nombre, _precioC, ...l }) => ({ pedido_id: pedido.id, ...l })));
     if (errItems) {
-      await revertirPedido(supabase, pedido.id);
+      await revertir();
       throw errItems;
     }
 
     let base;
-    try { base = urlBase(req); } catch (e) { await revertirPedido(supabase, pedido.id); throw e; }
+    try { base = urlBase(req); } catch (e) { await revertir(); throw e; }
     const retorno = (estado) => `${base}/?pago=${estado}&folio=${encodeURIComponent(pedido.folio)}`;
 
     // Con cupón se manda una sola línea ya descontada: así la suma cuadra al centavo con total_amount
@@ -286,14 +330,14 @@ export default async function handler(req, res) {
       });
       datosMP = await respMP.json().catch(() => null);
     } catch (e) {
-      await revertirPedido(supabase, pedido.id);
+      await revertir();
       console.error("crear-pago: no se pudo conectar con Mercado Pago", e);
       throw new ErrorPedido(502, "No pudimos conectar con Mercado Pago. Inténtalo de nuevo.", { causa: e?.message });
     }
 
     const checkoutUrl = datosMP?.checkout_url;
     if (!respMP.ok || typeof checkoutUrl !== "string" || !/^https:\/\//i.test(checkoutUrl)) {
-      await revertirPedido(supabase, pedido.id);
+      await revertir();
       console.error("crear-pago: Mercado Pago rechazó la orden", respMP.status, JSON.stringify(datosMP));
       throw new ErrorPedido(502, "No pudimos iniciar el pago con Mercado Pago. Inténtalo de nuevo.", {
         status: respMP.status,
@@ -307,7 +351,7 @@ export default async function handler(req, res) {
       .eq("id", pedido.id);
     if (errRef) console.error("crear-pago: no se pudo guardar referencia_pago", pedido.id, errRef);
 
-    return res.status(201).json({
+    return res.status(reutilizado ? 200 : 201).json({
       ok: true,
       folio: pedido.folio,
       total,

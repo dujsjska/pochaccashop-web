@@ -152,13 +152,16 @@ async function procesar(req, ctx) {
 
   // 3) Sin aprobar: una orden cancelada o vencida cancela el pedido pendiente
   const pedido = datosSupabase(
-    await supabase.from("pedidos").select("id, estado, metodo_pago").eq("folio", info.folio).maybeSingle(),
+    await supabase.from("pedidos").select("id, estado, metodo_pago, referencia_pago").eq("folio", info.folio).maybeSingle(),
     "leer pedido"
   );
   if (!pedido) return { resultado: "sin_pedido" };
   if (pedido.metodo_pago !== "tarjeta") return { resultado: "pedido_no_es_tarjeta" };
   if (pedido.estado !== "pendiente") return { resultado: "ya_aplicado" };
   if (!info.cerrado) return { resultado: "sin_aprobar" }; // creada, en proceso, rechazada con reintento, etc.
+
+  // Un pedido reintentado tiene varias órdenes: solo el cierre de la vigente lo cancela
+  if (pedido.referencia_pago && pedido.referencia_pago !== info.referencia) return { resultado: "orden_reemplazada" };
 
   datosSupabase(
     await supabase.from("pedidos").update({ estado: "cancelado" }).eq("id", pedido.id).eq("estado", "pendiente"),
