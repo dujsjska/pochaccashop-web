@@ -1,18 +1,6 @@
 import { useState } from "react";
 import { Huellita, FotoVacia } from "./Kawaii";
 
-// Cantidad de columnas que deja la última fila lo más llena posible (evita una tarjeta huérfana)
-export function columnasBalanceadas(n, max) {
-  if (n <= max) return Math.max(1, n);
-  let mejor = max;
-  let mejorPuntaje = -1;
-  for (let c = max; c >= Math.max(2, Math.ceil(max / 2)); c--) {
-    const puntaje = n % c === 0 ? 2 : (n % c) / c;
-    if (puntaje > mejorPuntaje) { mejor = c; mejorPuntaje = puntaje; }
-  }
-  return mejor;
-}
-
 // Foto con fallback kawaii. También la usa el carrito (miniaturas con `compacta`).
 export function Foto({ p, className, mostrarNombre = true, compacta = false }) {
   const [error, setError] = useState(false);

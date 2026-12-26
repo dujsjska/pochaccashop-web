@@ -1,8 +1,7 @@
 import { useState, useEffect, useRef } from "react";
 import { X, Plus, Minus, ChevronLeft, ChevronRight } from "lucide-react";
 import { FotoVacia } from "./Kawaii";
-import { ZOOM_NIVEL, mxn, btn } from "../config/tienda";
-import { infoStock } from "../hooks/useProductos";
+import { ZOOM_NIVEL } from "../config/tienda";
 
 // Ícono de lupa en SVG (con "+" para acercar o "−" para volver a 1x)
 function IconoLupa({ mas = true, size = 20 }) {
@@ -177,31 +176,5 @@ export function Modal({ cerrar, children }) {
         {children}
       </div>
     </div>
-  );
-}
-
-export default function VistaRapida({ p, enCarrito, agregar, cerrar }) {
-  const [n, setN] = useState(1);
-  const info = infoStock(p, enCarrito);
-  const cant = Math.min(Math.max(1, n), Math.max(1, info.disp));
-  return (
-    <Modal cerrar={cerrar}>
-      <div className="grid sm:grid-cols-2">
-        <Galeria p={p} />
-        <div className="space-y-3 p-6">
-          <p className="text-sm font-semibold text-blue-700">{p.categoria}</p>
-          <h3 className="text-2xl font-bold">{p.nombre}</h3>
-          <span className={`inline-block rounded-full px-2 py-0.5 text-xs font-semibold ${info.clase}`}>
-            {info.disp > 5 ? `Disponible (${info.disp})` : info.texto}
-          </span>
-          <p className="text-slate-600">{p.desc}</p>
-          <p className="text-3xl font-bold">{mxn(p.precio)} {p.antes && <s className="text-base font-normal text-slate-400">{mxn(p.antes)}</s>}</p>
-          <div className="flex flex-wrap items-center gap-3 pt-2">
-            {!info.agotado && <Cantidad valor={cant} cambiar={setN} max={info.disp} />}
-            <button className={btn} disabled={info.agotado} onClick={() => { agregar(p, cant); cerrar(); }}>{info.agotado ? "Agotado" : "Agregar al carrito"}</button>
-          </div>
-        </div>
-      </div>
-    </Modal>
   );
 }
