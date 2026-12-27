@@ -53,8 +53,7 @@ export function ImagenTarjeta({ p, abrir, agotado }) {
       </div>
       {p.antes && (
         <span
-          className="absolute left-3 top-3 rounded-full px-2.5 py-0.5 text-[0.7rem] font-extrabold leading-5 text-marino shadow-sm"
-          style={{ background: "radial-gradient(circle at 35% 30%, #FFF3B0 0%, #FDE68A 55%, #FACC15 100%)" }}
+          className="pocha-marca absolute left-2.5 top-2.5 -rotate-6 rounded-xl border-2 border-marino bg-dorado px-2.5 py-0.5 text-sm font-extrabold leading-5 text-marino shadow-[2px_2px_0_#0B1D3A]"
         >
           -{Math.round((1 - p.precio / p.antes) * 100)}%
         </span>
@@ -77,7 +76,7 @@ export default function ProductoCard({ p, enCarrito, onVista, onAgregar }) {
   // Con opciones se elige en el detalle; sin opciones se guarda o quita aquí mismo
   const conOpciones = Boolean(p.variantes?.length);
   return (
-    <article className="group relative flex flex-col overflow-hidden rounded-2xl border border-[#C7D5EA] bg-white shadow-sm transition duration-300 hover:-translate-y-1 hover:border-[#0B1D3A]/60 hover:shadow-md">
+    <article className="group relative flex flex-col overflow-hidden rounded-[22px] border-2 border-marino bg-white transition duration-200 hover:-translate-y-1 hover:shadow-pk-rosa focus-within:shadow-pk-rosa motion-reduce:transition-none">
       <div className="relative">
         <ImagenTarjeta p={p} abrir={() => onVista(p)} agotado={info.agotado} />
         <button
@@ -87,15 +86,15 @@ export default function ProductoCard({ p, enCarrito, onVista, onAgregar }) {
           aria-pressed={conOpciones ? undefined : enLista}
           aria-label={conOpciones ? `Elegir opción de ${p.nombre} para tu lista de regalos` : `${enLista ? "Quitar de" : "Guardar en"} la lista de regalos: ${p.nombre}`}
           title={conOpciones ? "Elige una opción para regalar" : enLista ? "Quitar de la lista de regalos" : "Guardar en la lista de regalos"}
-          className={`absolute bottom-3 right-3 grid h-9 w-9 place-items-center rounded-full border shadow-sm transition focus:outline-none focus-visible:ring-4 focus-visible:ring-pink-300/70 ${
-            enLista ? "border-pink-400 bg-pink-400 text-white" : "border-pink-100 bg-white/95 text-pink-500 hover:bg-pink-50"
+          className={`absolute bottom-2.5 right-2.5 grid h-10 w-10 place-items-center rounded-full border-2 border-marino text-marino transition hover:scale-110 focus:outline-none focus-visible:ring-4 focus-visible:ring-pink-300 motion-reduce:transition-none ${
+            enLista ? "bg-rosa-marca" : "bg-white hover:bg-rosa-suave"
           }`}
         >
           <Gift size={17} aria-hidden="true" />
         </button>
       </div>
-      <div className="flex flex-1 flex-col border-t border-[#E4EBF5] p-3 sm:p-3.5">
-        <p className="flex items-center gap-1 text-[0.7rem] font-bold uppercase tracking-wide text-blue-800">
+      <div className="flex flex-1 flex-col border-t-2 border-marino p-3 sm:p-3.5">
+        <p className="flex items-center gap-1 text-[0.7rem] font-extrabold uppercase tracking-wide text-pink-700">
           <Huellita size={11} className="shrink-0" />
           <span className="truncate">{p.categoria}</span>
         </p>
@@ -116,7 +115,7 @@ export default function ProductoCard({ p, enCarrito, onVista, onAgregar }) {
         </div>
         <div className="mb-3 mt-2">
           <s className="block h-4 text-xs leading-4 text-slate-500">{p.antes ? mxn(p.antes) : ""}</s>
-          <span className="block text-xl font-extrabold leading-7 text-marino sm:text-2xl">{mxn(p.precio)}</span>
+          <span className="pocha-marca block text-2xl font-extrabold leading-7 text-marino sm:text-[1.75rem]">{mxn(p.precio)}</span>
           <p className="flex h-4 items-center gap-1 text-xs font-semibold leading-4 text-green-700">
             {p.antes && <><Corazon size={10} />Ahorras {mxn(p.antes - p.precio)}</>}
           </p>
@@ -124,10 +123,10 @@ export default function ProductoCard({ p, enCarrito, onVista, onAgregar }) {
         <button
           onClick={() => onAgregar(p)}
           disabled={info.agotado || info.sinConfirmar}
-          className={`mt-auto inline-flex w-full items-center justify-center gap-1.5 rounded-full px-2 py-2.5 text-xs font-extrabold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-300/70 sm:text-sm ${
+          className={`mt-auto inline-flex w-full items-center justify-center gap-1.5 rounded-full border-2 px-2 py-2 text-xs font-extrabold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-400 sm:text-sm ${
             info.agotado || info.sinConfirmar
-              ? "cursor-not-allowed bg-slate-200 text-slate-600"
-              : "bg-gradient-to-b from-amber-300 to-amber-400 text-marino shadow-[0_4px_10px_-4px_rgba(217,119,6,.6),inset_0_1px_0_rgba(255,255,255,.55)] hover:from-amber-200 hover:to-amber-300 active:translate-y-px"
+              ? "cursor-not-allowed border-slate-300 bg-slate-200 text-slate-600"
+              : "border-marino bg-dorado text-marino shadow-pk-sm hover:bg-amber-300 active:translate-x-0.5 active:translate-y-0.5 active:shadow-none"
           }`}
         >
           {!info.agotado && !info.sinConfirmar && <ShoppingBag size={16} aria-hidden="true" className="hidden shrink-0 min-[420px]:block" />}

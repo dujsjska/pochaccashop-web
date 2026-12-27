@@ -174,7 +174,7 @@ function Tienda() {
   const menu = useMenuPrincipal({ ruta, estado, catalogo, contacto, regalos, irInicio, irCatalogo, irMasVendidos, irRegalos, irContacto });
 
   return (
-    <div className="min-h-screen text-slate-900" style={{ background: "#F3F6FB", fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif" }}>
+    <div className="min-h-screen text-slate-900" style={{ background: "#F5F7FC", fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif" }}>
       <style>{`@import url('https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap');`}</style>
 
 

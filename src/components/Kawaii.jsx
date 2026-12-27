@@ -32,6 +32,20 @@ export function Huellita({ className = "", size = 16, color = "#93C5FD" }) {
   );
 }
 
+// Pañuelo de la mascota: la marca que encabeza cada sección
+export function Panuelo({ className = "h-9 w-9" }) {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 48 44" className={`shrink-0 ${className}`}>
+      <path d="M3 5c14 6 28 6 42 0L27 40c-1.300 2.500-4.700 2.500-6 0Z" fill="#0B1D3A" />
+      <path d="M8.500 11.500c10 3.500 21 3.500 31 0L25.500 37c-.6 1-2.4 1-3 0Z" fill="none" stroke="#F9A8D4" strokeWidth="1.4" strokeDasharray="3 3" />
+      <g fill="#F9A8D4">
+        <circle cx="18.500" cy="20" r="2" /><circle cx="22" cy="17" r="2" /><circle cx="26.500" cy="17" r="2" /><circle cx="30" cy="20" r="2" />
+        <path d="M24.200 20.500c3 0 5.500 3 5.500 5.200 0 2.500-3 2.300-5.500 1.500-2.500.8-5.500 1-5.500-1.500 0-2.200 2.500-5.200 5.500-5.200Z" />
+      </g>
+    </svg>
+  );
+}
+
 /**
  * Fallback cuando un producto no tiene foto (o falla al cargar).
  *  - mostrarNombre: escribe el nombre del producto (pequeño, máx. 3 líneas)

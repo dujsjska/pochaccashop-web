@@ -3,18 +3,26 @@
 
 /* ---------- Tokens de marca ---------- */
 @theme {
-  --color-marino: #0B1D3A;        /* texto y fondos oscuros: el único azul marino */
+  --color-marino: #0B1D3A;        /* texto, bordes y sombras: el único azul marino */
   --color-rosa-marca: #EC4899;    /* acento de marca */
   --color-rosa-suave: #F9A8D4;
-  --color-fondo: #F3F6FB;
+  --color-celeste: #DCEBFF;
+  --color-dorado: #FFD43B;
+  --color-fondo: #F5F7FC;
 
   /* Pasteles de tarjetas y bloques promocionales (texto marino encima) */
-  --color-pastel-azul: #DBEAFE;
+  --color-pastel-azul: #DCEBFF;
   --color-pastel-rosa: #FCE7F3;
   --color-pastel-menta: #D1FAE5;
-  --color-pastel-crema: #FEF3C7;
+  --color-pastel-crema: #FFF3C4;
 
   --font-marca: 'Baloo 2', 'Plus Jakarta Sans', system-ui, sans-serif;
+
+  /* Sombras "de calcomanía": desplazadas y sin desenfoque */
+  --shadow-pk-sm: 3px 3px 0 #0B1D3A;
+  --shadow-pk: 5px 5px 0 #0B1D3A;
+  --shadow-pk-lg: 8px 8px 0 #0B1D3A;
+  --shadow-pk-rosa: 5px 5px 0 #EC4899;
 
   /* Una sola familia de azules: `sky-*` y `blue-*` comparten la misma escala */
   --color-blue-50: #EFF6FF;
@@ -46,13 +54,26 @@
   h1, h2, h3, h4 { font-family: var(--font-marca) }
 }
 
-/* Fondo general gris-azulado: las tarjetas blancas resaltan */
 body { background-color: var(--color-fondo) }
+
+/* ---------- Firma visual ---------- */
+
+/* Festón de toldo: medios círculos del color del texto. Se cuelga debajo de un bloque oscuro. */
+.feston {
+  height: 11px;
+  background: radial-gradient(circle at 11px 0, currentColor 10.5px, transparent 11px) 0 0 / 22px 11px repeat-x;
+}
+.feston-arriba { transform: scaleY(-1) }
+
+/* Costura: la línea punteada del pañuelo de la mascota */
+.costura { outline: 2px dashed rgb(249 168 212 / .75); outline-offset: -9px }
 
 /* ---------- Detalles compartidos con el HeaderBar ---------- */
 @keyframes pocha-brillo { 0%,100% { opacity: .35; transform: scale(.8) } 50% { opacity: 1; transform: scale(1.1) } }
 .pocha-brillo { animation: pocha-brillo 2.8s ease-in-out infinite }
-@media (prefers-reduced-motion: reduce) { .pocha-brillo { animation: none } }
+@keyframes pocha-flota { 0%,100% { translate: 0 0 } 50% { translate: 0 -6px } }
+.pocha-flota { animation: pocha-flota 4s ease-in-out infinite }
+@media (prefers-reduced-motion: reduce) { .pocha-brillo, .pocha-flota { animation: none } }
 .pocha-marca { font-family: var(--font-marca) }
 
 /* Barra de píldoras: sin barra de desplazamiento gris (se usan flechas y deslizar) */

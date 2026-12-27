@@ -13,7 +13,7 @@ function Carga({ texto, className = "", children }) {
 
 function Tarjeta() {
   return (
-    <div aria-hidden="true" className="overflow-hidden rounded-2xl border border-slate-200 bg-white">
+    <div aria-hidden="true" className="overflow-hidden rounded-[22px] border-2 border-slate-300 bg-white">
       <div className="aspect-square p-3"><div className="h-full w-full rounded-xl bg-slate-200 motion-safe:animate-pulse" /></div>
       <div className="space-y-2 border-t border-slate-100 p-3">
         <div className={`${bloque} h-3 w-11/12`} />
@@ -35,12 +35,11 @@ export function EsqueletoProductos({ cuantos = 8, className = "grid grid-cols-2 
 
 export function EsqueletoCategorias() {
   return (
-    <Carga texto="Cargando categorías…" className="mx-auto max-w-7xl px-4 pt-6 sm:pt-10">
+    <Carga texto="Cargando categorías…" className="mx-auto max-w-7xl px-4 pt-12 sm:pt-16">
       <div aria-hidden="true" className={`${bloque} mb-3 h-6 w-52`} />
-      <div aria-hidden="true" className="grid grid-cols-3 gap-2 sm:grid-cols-4 sm:gap-3 lg:grid-cols-6">
+      <div aria-hidden="true" className="grid grid-cols-3 gap-2.5 sm:grid-cols-4 sm:gap-4 lg:grid-cols-6">
         {Array.from({ length: 12 }, (_, i) => (
-          <div key={i} className="flex min-h-20 flex-col items-center justify-center gap-1.5 rounded-2xl border border-slate-200 bg-white py-2.5">
-            <div className={`${bloque} h-10 w-10`} />
+          <div key={i} className="flex min-h-24 flex-col items-start justify-end rounded-[22px] border-2 border-slate-300 bg-white p-3 sm:min-h-32">
             <div className={`${bloque} h-3 w-2/3`} />
           </div>
         ))}

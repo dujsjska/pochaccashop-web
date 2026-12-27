@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Pata } from "./components/CategoriasGrid";
+import { Panuelo } from "./components/Kawaii";
 import { alClicEnlace, rutaPromocion } from "./hooks/useRuta";
 import { BadgePercent, ChevronLeft, ChevronRight, Clock, Sparkles, Truck } from "lucide-react";
 
@@ -7,12 +8,12 @@ import { BadgePercent, ChevronLeft, ChevronRight, Clock, Sparkles, Truck } from 
 const TOPE_COMPLEMENTO = 200; // "Completa tu envío gratis": productos de hasta este precio
 const MIN_PRODUCTOS_CAMPANA = 2; // con menos, no se muestra la tarjeta grande (la píldora y el enlace siguen)
 // Vigencia en formato AAAA-MM-DD. Pasada esa fecha la campaña se oculta sola. Sin "hasta" = sin fecha límite.
-// `estilo` es un fondo pastel (el texto siempre es marino). `icono` es solo decorativo.
+// `estilo` es el fondo del boleto y el color de su texto. `icono` es solo decorativo.
 export const CAMPANAS = [
-  { id: "ofertas", slug: "fin-de-ano", icono: BadgePercent, estilo: "bg-pastel-azul", hasta: "2026-12-31", titulo: "Ofertas de fin de año", sub: (s) => `Hasta ${s.maxDesc}% de descuento en productos seleccionados` },
-  { id: "desc20", slug: "descuento-20", icono: Sparkles, estilo: "bg-pastel-rosa", hasta: "2026-12-31", titulo: "20% o más de descuento", sub: () => "Los mayores ahorros del catálogo" },
-  { id: "completa", slug: "envio-gratis", icono: Truck, estilo: "bg-pastel-menta", titulo: "Completa tu envío gratis", sub: (s) => `Complementos de hasta ${mxn(TOPE_COMPLEMENTO)} para llegar a ${mxn(s.envioGratis)}` },
-  { id: "ultimas", slug: "ultimas-piezas", icono: Clock, estilo: "bg-pastel-crema", titulo: "Últimas piezas", sub: () => "Quedan pocas unidades de estos productos" },
+  { id: "ofertas", slug: "fin-de-ano", icono: BadgePercent, estilo: "bg-marino text-white", hasta: "2026-12-31", titulo: "Ofertas de fin de año", sub: (s) => `Hasta ${s.maxDesc}% de descuento en productos seleccionados` },
+  { id: "desc20", slug: "descuento-20", icono: Sparkles, estilo: "bg-rosa-marca text-marino", hasta: "2026-12-31", titulo: "20% o más de descuento", sub: () => "Los mayores ahorros del catálogo" },
+  { id: "completa", slug: "envio-gratis", icono: Truck, estilo: "bg-celeste text-marino", titulo: "Completa tu envío gratis", sub: (s) => `Complementos de hasta ${mxn(TOPE_COMPLEMENTO)} para llegar a ${mxn(s.envioGratis)}` },
+  { id: "ultimas", slug: "ultimas-piezas", icono: Clock, estilo: "bg-dorado text-marino", titulo: "Últimas piezas", sub: () => "Quedan pocas unidades de estos productos" },
 ];
 
 const mxn = (n) => new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: 0 }).format(n);
@@ -38,15 +39,6 @@ export const maxDescuento = (productos) => Math.max(0, ...productos.filter((p) =
 const plural = (n) => `${n} ${n === 1 ? "producto" : "productos"}`;
 
 /* ───────────── Detalles decorativos (mismo lenguaje que el header) ───────────── */
-
-// Destello de 4 puntas, sutil y sin interacción
-function Destello({ className = "", color = "#FDE68A", size = 12 }) {
-  return (
-    <svg aria-hidden="true" viewBox="0 0 24 24" width={size} height={size} className={`promo-brillo pointer-events-none absolute ${className}`}>
-      <path d="M12 0c.8 6.6 5.4 11.2 12 12-6.6.8-11.2 5.4-12 12-.8-6.6-5.4-11.2-12-12C6.6 11.2 11.2 6.6 12 0Z" fill={color} />
-    </svg>
-  );
-}
 
 function MiniFoto({ p, className }) {
   const [error, setError] = useState(false);
@@ -84,31 +76,29 @@ export default function PromocionesSection({ productos, activa, onElegir, onAbri
   const faltante = subtotal > 0 && subtotal < envioGratis ? envioGratis - subtotal : 0;
   const stats = { maxDesc, envioGratis };
 
-  const flecha = "absolute top-1/2 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border border-amber-300/70 bg-white text-blue-900 shadow-lg transition hover:bg-amber-50 focus:outline-none focus:ring-4 focus:ring-blue-300 md:flex";
+  const flecha = "absolute top-1/2 hidden h-12 w-12 -translate-y-1/2 items-center justify-center rounded-full border-[2.5px] border-marino bg-white text-marino shadow-pk-sm transition hover:bg-dorado focus:outline-none focus:ring-4 focus:ring-sky-400 md:flex";
+  // Muescas del boleto: medios círculos del color de la página a cada lado de la perforación
+  const muesca = "absolute top-1/2 h-6 w-6 -translate-y-1/2 rounded-full border-[2.5px] border-marino bg-fondo";
 
   return (
-    <section aria-label="Promociones" className="mx-auto max-w-7xl px-4 pt-8 sm:pt-10">
-      <style>{`
-        @keyframes promo-brillo{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1.1)}}
-        .promo-brillo{animation:promo-brillo 2.8s ease-in-out infinite}
-        @media (prefers-reduced-motion:reduce){.promo-brillo{animation:none}}
-      `}</style>
-
+    <section aria-label="Promociones" className="mx-auto max-w-7xl px-4 pt-12 sm:pt-16">
       {pills.length > 0 && (
-        <div className="mb-8">
-          <h2 className="pocha-marca mb-3 flex items-center gap-2 text-xl font-extrabold text-[#0B1D3A]">
-            <Pata className="h-5 w-5 text-sky-300" />Aprovecha tus promociones
+        <div className="mb-6">
+          <h2 className="pocha-marca mb-5 flex items-center gap-3 text-2xl font-extrabold text-marino sm:text-3xl">
+            <Panuelo />Aprovecha tus promociones
           </h2>
-          <div className="sin-barra -mx-4 flex gap-2 overflow-x-auto px-4 py-1 sm:mx-0 sm:flex-wrap sm:gap-3 sm:overflow-visible sm:px-0">
-            {pills.map((id, n) => {
+          <div className="sin-barra -mx-4 flex gap-3 overflow-x-auto px-4 py-1.5 sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-1">
+            {pills.map((id) => {
               const on = activa === id;
               const Icono = id === "completa" ? Truck : Pata;
               return (
                 <button key={id} onClick={() => onElegir(id)} aria-pressed={on}
-                  className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-2xl border px-4 py-3 text-sm font-bold text-[#0B1D3A] shadow-sm transition focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300 ${on ? "border-amber-300 bg-amber-100" : "border-slate-200 bg-white hover:border-sky-300"}`}>
-                  <Icono size={18} aria-hidden="true" className={`h-[18px] w-[18px] ${on ? "text-amber-500" : ["text-pink-300", "text-sky-300", "text-teal-300"][n % 3]}`} />
-                  {nombrePromo(id)}
-                  <span className="text-xs font-semibold text-slate-500">{grupos[id].length}</span>
+                  className={`flex shrink-0 items-stretch overflow-hidden whitespace-nowrap rounded-xl border-2 border-marino text-sm font-bold text-marino transition hover:-translate-y-0.5 focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-400 motion-reduce:transition-none ${on ? "bg-dorado shadow-pk-rosa" : "bg-white shadow-pk-sm"}`}>
+                  <span className="flex items-center gap-2 px-3.5 py-2.5">
+                    <Icono size={18} aria-hidden="true" className="h-[18px] w-[18px] text-rosa-marca" />
+                    {nombrePromo(id)}
+                  </span>
+                  <span className="pocha-marca grid min-w-11 place-items-center border-l-2 border-dashed border-marino bg-celeste px-2 text-base font-extrabold">{grupos[id].length}</span>
                 </button>
               );
             })}
@@ -118,38 +108,43 @@ export default function PromocionesSection({ productos, activa, onElegir, onAbri
 
       {campanas.length > 0 && (
         <div className="relative">
-          <div ref={riel} onScroll={medir} className="flex snap-x snap-mandatory gap-3 overflow-x-auto px-1 pb-4 pt-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <div ref={riel} onScroll={medir} className="flex snap-x snap-mandatory gap-5 overflow-x-auto px-1 pb-4 pt-2 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
             {campanas.map((c) => {
               const lista = grupos[c.id];
               const fotos = lista.filter((p) => p.foto).slice(0, 2);
               const Icono = c.icono;
               return (
                 <a key={c.id} href={rutaPromocion(c.slug)} onClick={(e) => alClicEnlace(e, () => onAbrirCampana(c.slug))}
-                  className={`group relative isolate flex min-h-72 w-[82%] flex-none snap-start flex-col overflow-hidden rounded-[28px] border border-white p-5 text-left text-marino shadow-[0_10px_24px_-14px_rgba(11,29,58,.35)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_18px_32px_-14px_rgba(11,29,58,.45)] focus:outline-none focus:ring-4 focus:ring-blue-300 motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:w-80 ${c.estilo}`}>
-                  {/* Orbe suave para dar profundidad */}
-                  <span aria-hidden="true" className="pointer-events-none absolute -right-12 -top-12 -z-10 h-40 w-40 rounded-full bg-white/60 blur-2xl" />
-                  <Destello className="right-5 top-5" size={14} color="#FACC15" />
-                  <Destello className="right-12 top-12" size={9} color="#EC4899" />
+                  className={`group relative isolate flex min-h-80 w-[82%] flex-none snap-start flex-col overflow-hidden rounded-[26px] border-[2.5px] border-marino text-left shadow-pk transition duration-200 hover:-translate-y-1 hover:shadow-pk-lg focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-400 motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:w-80 lg:w-auto lg:min-w-[19rem] lg:flex-1 ${c.estilo}`}>
+                  {/* Icono gigante de fondo */}
+                  <Icono aria-hidden="true" strokeWidth={1.4} className="pointer-events-none absolute -right-6 -top-6 -z-10 h-40 w-40 rotate-12 opacity-20" />
 
-                  <span className="grid h-9 w-9 place-items-center rounded-full bg-white/70 ring-1 ring-marino/10">
-                    <Icono size={18} aria-hidden="true" />
-                  </span>
-                  <h3 className="mt-3 text-2xl font-extrabold leading-tight tracking-tight">{c.titulo}</h3>
-                  <p className="mt-1.5 text-sm">{c.sub(stats)}</p>
+                  <div className="p-5 pb-3">
+                    <h3 className="max-w-[14rem] text-[1.75rem] font-extrabold leading-[1.05]">{c.titulo}</h3>
+                    <p className="mt-2 text-sm font-semibold">{c.sub(stats)}</p>
+                  </div>
 
                   {/* Zona inferior: el collage y el botón van en filas separadas, nunca se encimen */}
-                  <div className="mt-auto pt-4">
+                  <div className="mt-auto">
                     {fotos.length > 0 && (
-                      <div className="mb-3 flex h-24 items-center justify-center px-2">
+                      <div className="flex h-28 items-center justify-center px-2">
                         {fotos.map((p, i) => (
-                          <MiniFoto key={p.id} p={p} className={`h-20 w-20 flex-none transition duration-300 group-hover:scale-105 sm:h-24 sm:w-24 ${i ? "-ml-4 rotate-6" : "-rotate-3"}`} />
+                          <MiniFoto key={p.id} p={p} className={`h-24 w-24 flex-none border-2 border-marino transition duration-300 group-hover:scale-105 ${i ? "-ml-3 rotate-6" : "-rotate-6"}`} />
                         ))}
                       </div>
                     )}
-                    <span className="flex w-full items-center justify-center rounded-full bg-white px-4 py-2 text-xs font-bold shadow-sm ring-1 ring-marino/10 transition group-hover:shadow-md">
-                      Ver {plural(lista.length)}
-                    </span>
-                    <p className="mt-3 text-center text-xs">{textoVigencia(c)}</p>
+                    {/* Perforación */}
+                    <div aria-hidden="true" className="relative h-7">
+                      <span className="absolute inset-x-5 top-1/2 border-t-2 border-dashed border-current opacity-60" />
+                      <span className={`${muesca} -left-3.5`} />
+                      <span className={`${muesca} -right-3.5`} />
+                    </div>
+                    <div className="px-5 pb-4 pt-1">
+                      <span className="pocha-marca flex w-full items-center justify-center rounded-full border-2 border-marino bg-white px-4 py-1.5 text-sm font-extrabold text-marino transition group-hover:bg-dorado">
+                        Ver {plural(lista.length)}
+                      </span>
+                      <p className="mt-2 text-center text-xs font-semibold">{textoVigencia(c)}</p>
+                    </div>
                   </div>
                 </a>
               );
@@ -161,10 +156,10 @@ export default function PromocionesSection({ productos, activa, onElegir, onAbri
       )}
 
       {faltante > 0 && grupos.completa?.length > 0 && activa !== "completa" && (
-        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-3xl border border-amber-300/60 bg-lime-100 px-4 py-3 text-sm shadow-sm">
-          <Truck size={20} className="text-blue-800" />
-          <p className="font-semibold">Te faltan {mxn(faltante)} para envío gratis.</p>
-          <button onClick={() => onElegir("completa")} className="ml-auto font-bold text-blue-800 underline hover:text-blue-900 focus:outline-none focus:ring-4 focus:ring-blue-300">Ver complementos</button>
+        <div className="mt-3 flex flex-wrap items-center gap-3 rounded-2xl border-[2.5px] border-marino bg-pastel-crema px-4 py-3 text-sm text-marino shadow-pk-sm">
+          <Truck size={22} aria-hidden="true" className="text-rosa-marca" />
+          <p className="font-bold">Te faltan {mxn(faltante)} para envío gratis.</p>
+          <button onClick={() => onElegir("completa")} className="ml-auto rounded-full border-2 border-marino bg-dorado px-4 py-1.5 font-extrabold hover:bg-white focus:outline-none focus:ring-4 focus:ring-sky-400">Ver complementos</button>
         </div>
       )}
     </section>

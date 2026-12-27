@@ -1,8 +1,12 @@
 // src/tienda/BarraAnuncio.jsx — franja superior
+import { Corazon } from "../components/Kawaii";
+
 export default function BarraAnuncio() {
   return (
-    <div className="bg-slate-900 px-3 py-2 text-center text-xs font-medium text-white">
-      Envíos a todo México • <span className="text-amber-300">+10,000 ventas nos respaldan</span> • Compra 100% segura
+    <div className="flex items-center justify-center gap-3 border-b-2 border-marino bg-rosa-suave px-3 py-1.5 text-center text-xs font-bold text-marino">
+      <Corazon size={12} color="#0B1D3A" className="hidden shrink-0 sm:block" />
+      <p>Envíos a todo México • +10,000 ventas nos respaldan • Compra 100% segura</p>
+      <Corazon size={12} color="#0B1D3A" className="hidden shrink-0 sm:block" />
     </div>
   );
 }

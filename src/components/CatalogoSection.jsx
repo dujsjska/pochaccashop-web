@@ -2,7 +2,7 @@
 import { useState, useEffect, useRef } from "react";
 import { BadgePercent, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { pasaPromo, nombrePromo } from "../PromocionesSection";
-import { Destello } from "./Kawaii";
+import { Destello, Panuelo } from "./Kawaii";
 import ProductoCard from "./ProductoCard";
 import { EsqueletoProductos } from "./Esqueletos";
 import { cantidadEnCarrito } from "../hooks/useProductos";
@@ -44,7 +44,7 @@ function FiltroCategorias({ categorias, activa, elegir }) {
 
   return (
     <div className="relative mb-5">
-      <div className="rounded-full border border-slate-200/80 bg-white/70 p-1.5 shadow-[0_2px_10px_-6px_rgba(11,27,74,.25)] backdrop-blur">
+      <div className="rounded-full border-2 border-marino bg-white p-1.5 shadow-pk-sm">
         <div ref={riel} onScroll={medir} role="group" aria-label="Filtrar por categoría" className="sin-barra relative flex gap-1.5 overflow-x-auto px-0.5">
           {categorias.map((c) => {
             const on = activa === c;
@@ -54,10 +54,9 @@ function FiltroCategorias({ categorias, activa, elegir }) {
                 type="button"
                 onClick={() => elegir(c)}
                 aria-pressed={on}
-                className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-4 py-2 text-sm font-semibold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60 ${
-                  on ? "border-transparent text-white shadow-md" : "border-slate-200 bg-white text-slate-700 hover:border-sky-300 hover:bg-sky-50 hover:text-blue-900"
+                className={`inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border-2 px-4 py-1.5 text-sm font-bold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60 ${
+                  on ? "border-marino bg-marino text-white" : "border-transparent bg-celeste text-marino hover:border-marino"
                 }`}
-                style={on ? { background: "radial-gradient(120% 160% at 0% 0%, #12275f 0%, #0B1D3A 55%, #08143a 100%)", boxShadow: "0 6px 14px -6px rgba(8,20,58,.55), inset 0 1px 0 rgba(255,255,255,.12)" } : undefined}
               >
                 {on && <i className="h-1.5 w-1.5 rounded-full bg-amber-300" aria-hidden="true" />}
                 {c}
@@ -82,6 +81,10 @@ function FiltroCategorias({ categorias, activa, elegir }) {
   );
 }
 
+// Estados de error y sin resultados: tarjeta con la mascota
+const vacio = "rounded-[30px] border-[2.5px] border-marino bg-white px-4 py-10 text-center text-marino shadow-pk";
+const mascota = <img src="/pochacco-login.webp" alt="" loading="lazy" className="mx-auto mb-3 h-40 w-40 object-contain" />;
+
 const POR_PAGINA = 12; // 3 filas de 4 columnas en escritorio
 
 // Números a mostrar: todos si son pocos; si no, primera, última y vecinas de la actual con "…"
@@ -93,8 +96,8 @@ function numerosDePagina(actual, total) {
 }
 
 function Paginador({ actual, total, desde, hasta, cuantos, onCambiar }) {
-  const base = "inline-flex h-10 min-w-10 items-center justify-center gap-1 rounded-full border px-3 text-sm font-bold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60";
-  const reposo = "border-[#D6E0EE] bg-white text-[#0B1D3A] shadow-sm hover:border-[#0B1D3A]/40 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:border-[#D6E0EE]";
+  const base = "inline-flex h-10 min-w-10 items-center justify-center gap-1 rounded-full border-2 px-3 text-sm font-bold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60";
+  const reposo = "border-marino bg-white text-marino hover:bg-celeste disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:bg-white";
   return (
     <div className="mt-8 flex flex-col items-center gap-3">
       {total > 1 && (
@@ -112,7 +115,7 @@ function Paginador({ actual, total, desde, hasta, cuantos, onCambiar }) {
                 onClick={() => onCambiar(n)}
                 aria-label={`Página ${n}`}
                 aria-current={n === actual ? "page" : undefined}
-                className={`${base} ${n === actual ? "border-[#0B1D3A] bg-[#0B1D3A] text-white shadow-md" : reposo}`}
+                className={`${base} ${n === actual ? "border-marino bg-marino text-white shadow-pk-rosa" : reposo}`}
               >
                 {n}
               </button>
@@ -183,11 +186,12 @@ export default function CatalogoSection({
   };
 
   return (
-    <main ref={catalogoRef} className="mx-auto max-w-7xl scroll-mt-44 px-4 py-8 sm:scroll-mt-32 sm:pt-10">
-      <div className="mb-3">
-        <h2 className="pocha-marca flex flex-wrap items-center gap-x-2 text-xl font-extrabold text-[#0B1D3A]">
+    <main ref={catalogoRef} className="mx-auto max-w-7xl scroll-mt-48 px-4 pb-14 pt-12 sm:scroll-mt-36 sm:pt-16">
+      <div className="mb-5">
+        <h2 className="pocha-marca flex flex-wrap items-center gap-x-3 text-2xl font-extrabold text-marino sm:text-3xl">
+          <Panuelo />
           {categoria === "Todos" ? "Catálogo" : categoria}
-          {estado === "listo" && <span className="rounded-full bg-sky-100 px-2.5 py-0.5 font-sans text-xs font-bold text-blue-900">{visibles.length} productos</span>}
+          {estado === "listo" && <span className="rotate-3 rounded-full border-2 border-marino bg-dorado px-3 py-0.5 font-sans text-xs font-extrabold text-marino">{visibles.length} productos</span>}
         </h2>
       </div>
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center">
@@ -196,14 +200,14 @@ export default function CatalogoSection({
             <FiltroCategorias categorias={categorias} activa={categoria} elegir={onCategoria} />
           </div>
         )}
-        <select value={orden} onChange={(e) => setOrden(e.target.value)} aria-label="Ordenar productos" className="sm:ml-auto rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:border-sky-300 focus:outline-none focus:ring-4 focus:ring-amber-300/60">
+        <select value={orden} onChange={(e) => setOrden(e.target.value)} aria-label="Ordenar productos" className="sm:ml-auto rounded-full border-2 border-marino bg-white px-4 py-2 text-sm font-bold text-marino shadow-pk-sm focus:outline-none focus:ring-4 focus:ring-sky-400">
           <option value="destacados">Destacados</option>
           <option value="menor">Menor precio</option>
           <option value="mayor">Mayor precio</option>
         </select>
       </div>
       {promo && (
-        <div className="relative mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 overflow-hidden rounded-[28px] border border-amber-300/70 bg-gradient-to-r from-amber-50 via-white to-amber-50 px-3 py-2.5 shadow-[0_6px_18px_-10px_rgba(217,119,6,.45)] sm:rounded-full sm:px-4">
+        <div className="relative mb-5 flex flex-wrap items-center gap-x-3 gap-y-2 overflow-hidden rounded-[28px] border-2 border-marino bg-pastel-crema px-3 py-2.5 shadow-pk-sm sm:rounded-full sm:px-4">
           <span
             className="grid h-9 w-9 shrink-0 place-items-center rounded-full text-[#0B1D3A]"
             style={{ background: "radial-gradient(circle at 35% 30%, #FFF3B0 0%, #FDE68A 55%, #FACC15 100%)", boxShadow: "0 2px 8px rgba(250,204,21,.45), inset 0 -2px 4px rgba(217,119,6,.25)" }}
@@ -228,18 +232,21 @@ export default function CatalogoSection({
       {estado === "cargando" ? (
         <EsqueletoProductos />
       ) : estado === "error" ? (
-        <div role="alert" className="py-16 text-center">
-          <p className="mb-4">No se pudo cargar el inventario. Revisa tu conexión e inténtalo de nuevo.</p>
+        <div role="alert" className={vacio}>
+          {mascota}
+          <p className="mb-4 font-semibold">No se pudo cargar el inventario. Revisa tu conexión e inténtalo de nuevo.</p>
           <button className={btn} onClick={onReintentar}>Reintentar</button>
         </div>
       ) : productos.length === 0 ? (
-        <div className="py-16 text-center">
-          <p className="mb-4">Por ahora no hay productos disponibles. Vuelve pronto.</p>
+        <div className={vacio}>
+          {mascota}
+          <p className="mb-4 font-semibold">Por ahora no hay productos disponibles. Vuelve pronto.</p>
           <button className={btn} onClick={onReintentar}>Actualizar</button>
         </div>
       ) : visibles.length === 0 ? (
-        <div className="py-16 text-center">
-          <p className="mb-4">No hay productos con esa búsqueda en esta categoría.</p>
+        <div className={vacio}>
+          {mascota}
+          <p className="mb-4 font-semibold">No hay productos con esa búsqueda en esta categoría.</p>
           <button className={btn} onClick={onLimpiar}>Ver todos los productos</button>
         </div>
       ) : (
