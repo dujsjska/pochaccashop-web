@@ -5,6 +5,7 @@ import { BadgePercent, ChevronLeft, ChevronRight, Clock, Sparkles, Truck } from 
 
 // ───────────── Configuración (edítala aquí) ─────────────
 const TOPE_COMPLEMENTO = 200; // "Completa tu envío gratis": productos de hasta este precio
+const MIN_PRODUCTOS_CAMPANA = 2; // con menos, no se muestra la tarjeta grande (la píldora y el enlace siguen)
 // Vigencia en formato AAAA-MM-DD. Pasada esa fecha la campaña se oculta sola. Sin "hasta" = sin fecha límite.
 // `estilo` es un fondo pastel (el texto siempre es marino). `icono` es solo decorativo.
 export const CAMPANAS = [
@@ -65,7 +66,7 @@ export default function PromocionesSection({ productos, activa, onElegir, onAbri
     return { grupos, tags, maxDesc };
   }, [productos]);
 
-  const campanas = CAMPANAS.filter((c) => vigente(c) && grupos[c.id]?.length);
+  const campanas = CAMPANAS.filter((c) => vigente(c) && grupos[c.id]?.length >= MIN_PRODUCTOS_CAMPANA);
   const pills = ["ofertas", "desc20", "bajo100", "ultimas", "completa", ...tags.map((t) => `tag:${t}`)].filter((id) => grupos[id]?.length);
 
   const medir = () => {
@@ -98,13 +99,13 @@ export default function PromocionesSection({ productos, activa, onElegir, onAbri
           <h2 className="pocha-marca mb-3 flex items-center gap-2 text-xl font-extrabold text-[#0B1D3A]">
             <Pata className="h-5 w-5 text-sky-300" />Aprovecha tus promociones
           </h2>
-          <div className="flex flex-wrap gap-3">
+          <div className="sin-barra -mx-4 flex gap-2 overflow-x-auto px-4 py-1 sm:mx-0 sm:flex-wrap sm:gap-3 sm:overflow-visible sm:px-0">
             {pills.map((id, n) => {
-              const on = activa === id || (!activa && id === "ofertas");
+              const on = activa === id;
               const Icono = id === "completa" ? Truck : Pata;
               return (
-                <button key={id} onClick={() => onElegir(id)} aria-pressed={activa === id}
-                  className={`flex items-center gap-2 rounded-2xl border px-4 py-3 text-sm font-bold text-[#0B1D3A] shadow-sm transition focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300 ${on ? "border-amber-300 bg-amber-100" : "border-slate-200 bg-white hover:border-sky-300"}`}>
+                <button key={id} onClick={() => onElegir(id)} aria-pressed={on}
+                  className={`flex shrink-0 items-center gap-2 whitespace-nowrap rounded-2xl border px-4 py-3 text-sm font-bold text-[#0B1D3A] shadow-sm transition focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300 ${on ? "border-amber-300 bg-amber-100" : "border-slate-200 bg-white hover:border-sky-300"}`}>
                   <Icono size={18} aria-hidden="true" className={`h-[18px] w-[18px] ${on ? "text-amber-500" : ["text-pink-300", "text-sky-300", "text-teal-300"][n % 3]}`} />
                   {nombrePromo(id)}
                   <span className="text-xs font-semibold text-slate-500">{grupos[id].length}</span>

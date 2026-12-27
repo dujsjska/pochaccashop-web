@@ -132,11 +132,11 @@ function Paginador({ actual, total, desde, hasta, cuantos, onCambiar }) {
 /**
  * Catálogo completo: filtro de categorías, banner de promoción activa, encabezado, orden, grilla y paginación.
  * El estado de filtros (categoria, promo, busqueda) vive en App porque lo comparten el header,
- * las categorías destacadas y PromocionesSection. `orden` y `pagina` solo se usan aquí, así que viven aquí.
+ * CategoriasGrid y PromocionesSection. `orden` y `pagina` solo se usan aquí, así que viven aquí.
  */
 export default function CatalogoSection({
   productos, estado, carrito,
-  categoria, onCategoria,
+  categoria, onCategoria, sinFiltro = false,
   promo, onQuitarPromo,
   busqueda, onLimpiar,
   onReintentar, onVista, onAgregar,
@@ -190,10 +190,12 @@ export default function CatalogoSection({
         </h2>
       </div>
       <div className="mb-5 flex flex-col gap-3 sm:flex-row sm:items-center">
-        <div className="min-w-0 flex-1 [&>div]:mb-0">
-          <FiltroCategorias categorias={categorias} activa={categoria} elegir={onCategoria} />
-        </div>
-        <select value={orden} onChange={(e) => setOrden(e.target.value)} aria-label="Ordenar productos" className="rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:border-sky-300 focus:outline-none focus:ring-4 focus:ring-amber-300/60">
+        {!sinFiltro && (
+          <div className="min-w-0 flex-1 [&>div]:mb-0">
+            <FiltroCategorias categorias={categorias} activa={categoria} elegir={onCategoria} />
+          </div>
+        )}
+        <select value={orden} onChange={(e) => setOrden(e.target.value)} aria-label="Ordenar productos" className="sm:ml-auto rounded-full border border-slate-200 bg-white px-4 py-2 text-sm font-medium text-slate-700 shadow-sm transition hover:border-sky-300 focus:outline-none focus:ring-4 focus:ring-amber-300/60">
           <option value="destacados">Destacados</option>
           <option value="menor">Menor precio</option>
           <option value="mayor">Mayor precio</option>

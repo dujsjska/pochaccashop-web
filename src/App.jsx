@@ -220,6 +220,7 @@ function Tienda() {
           carrito={carrito}
           categoria={categoria}
           onCategoria={verCategoria}
+          sinFiltro={ruta.vista === "inicio"}
           promo={ruta.vista === "categoria" ? null : promo}
           onQuitarPromo={() => setPromo(null)}
           busqueda={busqueda}
