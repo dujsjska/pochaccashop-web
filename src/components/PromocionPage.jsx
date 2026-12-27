@@ -3,6 +3,7 @@ import { ArrowLeft } from "lucide-react";
 import { CAMPANAS, maxDescuento, pasaPromo, textoVigencia, vigente } from "../PromocionesSection";
 import PromocionBanner from "./PromocionBanner";
 import ProductoCard from "./ProductoCard";
+import { EsqueletoProductos } from "./Esqueletos";
 import { cantidadEnCarrito } from "../hooks/useProductos";
 import { alClicEnlace } from "../hooks/useRuta";
 import { ENVIO_GRATIS, btn, mxn } from "../config/tienda";
@@ -70,7 +71,7 @@ export default function PromocionPage({ slug, productos, estado, carrito, onVolv
           />
 
           {estado === "cargando" ? (
-            <p role="status" className="animate-pulse py-16 text-center font-semibold text-blue-800">Cargando productos...</p>
+            <EsqueletoProductos />
           ) : estado === "error" ? (
             <div role="alert"><Aviso texto="No se pudo cargar el inventario. Revisa tu conexión e inténtalo de nuevo." boton="Reintentar" onClick={onReintentar} /></div>
           ) : lista.length === 0 ? (

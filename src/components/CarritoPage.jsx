@@ -63,7 +63,7 @@ function Precio({ linea }) {
   return (
     <>
       <p className="text-xs text-slate-600">
-        {m.escalonActivo && <s className="mr-1 text-slate-400">{mxn(m.precioBase)}</s>}
+        {m.escalonActivo && <s className="mr-1 text-slate-500">{mxn(m.precioBase)}</s>}
         <b>{mxn(m.precioUnitario)} c/u</b>
         {m.escalonActivo && ` · Mayoreo desde ${m.escalonActivo.cantidad_minima} pzas`}
       </p>

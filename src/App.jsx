@@ -8,7 +8,7 @@ import useRuta, { rutaCategoria, rutaProducto, rutaPromocion, RUTA_CONFIGURACION
 import { AvisoPago } from "./components/CarritoResumen";
 import useCheckout from "./hooks/useCheckout";
 import useProductos, { cantidadEnCarrito, llaveCarrito } from "./hooks/useProductos";
-import useListaRegalos from "./hooks/useListaRegalos";
+import useListaRegalos, { useSincronizarLista } from "./hooks/useListaRegalos";
 import useCarritoEstado from "./hooks/useCarritoEstado";
 import { CLAVE_CARRITO, leerCarrito } from "./config/tienda";
 import BarraAnuncio from "./tienda/BarraAnuncio";
@@ -37,6 +37,7 @@ function Tienda() {
   const [carrito, setCarrito] = useState(leerCarrito); // { llave: cantidad } · llave = producto_id o producto_id:variante_id
   const { productos, estado, errorVariantes, recargar } = useProductos();
   const { cantidadTotal: regalos } = useListaRegalos();
+  useSincronizarLista(user?.id, cargando);
   const [toast, setToast] = useState("");
   const catalogo = useRef(null);
   const contacto = useRef(null);
@@ -164,7 +165,8 @@ function Tienda() {
   const irContacto = () => (enConfiguracion || enCarrito ? irA("/", contacto) : bajarA(contacto));
   const irConfiguracion = () => irA(RUTA_CONFIGURACION);
   const enRegalos = ruta.vista === "regalos";
-  const irRegalos = () => irA(RUTA_REGALOS);
+  // Desde una lista compartida el path es el mismo: hay que navegar para quitar el ?c=
+  const irRegalos = () => (enRegalos && ruta.valor ? navegar(RUTA_REGALOS) : irA(RUTA_REGALOS));
   const salir = async () => { await cerrarSesion(); if (enConfiguracion) irInicio(); };
   const enMasVendidos = ruta.vista === "mas-vendidos";
   const irMasVendidos = () => irA(RUTA_MAS_VENDIDOS);
@@ -202,6 +204,7 @@ function Tienda() {
       <InicioVista
         oculto={ruta.vista !== "inicio"}
         productos={productos}
+        estado={estado}
         promo={promo}
         subtotal={subtotal}
         onElegirCategoria={elegirCategoria}
@@ -239,6 +242,7 @@ function Tienda() {
           key={ruta.valor}
           p={producto}
           sinCatalogo={productos.length === 0}
+          estadoCatalogo={estado}
           carrito={carrito}
           agregar={agregar}
           onVolver={volver}
@@ -301,6 +305,9 @@ function Tienda() {
 
       {enRegalos && (
         <ListaRegalos
+          compartida={ruta.valor}
+          onVerMiLista={irRegalos}
+          onEntrar={() => pedirCuenta()}
           productos={productos}
           estado={estado}
           carrito={carrito}

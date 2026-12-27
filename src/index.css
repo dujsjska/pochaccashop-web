@@ -41,6 +41,11 @@
   --color-sky-950: #172554;
 }
 
+/* Títulos en Baloo 2. En `base` para que una clase de Tailwind pueda cambiarlo (p. ej. nombres de producto) */
+@layer base {
+  h1, h2, h3, h4 { font-family: var(--font-marca) }
+}
+
 /* Fondo general gris-azulado: las tarjetas blancas resaltan */
 body { background-color: var(--color-fondo) }
 

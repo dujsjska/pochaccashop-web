@@ -103,7 +103,7 @@ export default function ProductoCard({ p, enCarrito, onVista, onAgregar }) {
         {/* Alto mínimo del bloque: las estrellas van pegadas al nombre y los precios quedan alineados */}
         <div className="min-h-[3.75rem]">
           <a href={rutaProducto(p.id)} onClick={(e) => alClicEnlace(e, () => onVista(p))} className="mt-1.5 block cursor-pointer rounded-md text-left focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60">
-            <h3 title={p.nombre} className="line-clamp-2 text-sm font-semibold leading-5 text-[#0B1D3A] underline-offset-2 transition hover:text-blue-700 hover:underline group-hover:text-blue-900">{p.nombre}</h3>
+            <h3 title={p.nombre} className="[font-family:inherit] line-clamp-2 text-sm font-semibold leading-5 text-[#0B1D3A] underline-offset-2 transition hover:text-blue-700 hover:underline group-hover:text-blue-900">{p.nombre}</h3>
           </a>
           <div className="mt-1 flex h-4 items-center gap-1 text-xs leading-4 text-slate-600">
             {p.resenas > 0 && (

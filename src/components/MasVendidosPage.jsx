@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { Foto } from "./CategoriasGrid";
 import { Huellita } from "./Kawaii";
 import Estrellas from "./Estrellas";
+import { EsqueletoProductos } from "./Esqueletos";
 import { mxn } from "../config/tienda";
 import { supabase } from "../lib/supabase";
 import { alClicEnlace, rutaMasVendidos, rutaProducto } from "../hooks/useRuta";
@@ -66,7 +67,7 @@ function Tarjeta({ p, puesto, datos, onVer, className = "" }) {
         <Foto key={p.foto} p={p} mostrarNombre={false} className={`h-full w-full ${p.foto ? "" : "rounded-xl border border-[#AFC2E3]"}`} />
       </div>
       <div className="flex flex-1 flex-col gap-1 border-t border-slate-100 p-3">
-        <h3 title={p.nombre} className="line-clamp-2 text-sm font-semibold leading-5 text-slate-900 underline-offset-2 hover:text-blue-700 hover:underline group-hover:text-blue-900">{p.nombre}</h3>
+        <h3 title={p.nombre} className="[font-family:inherit] line-clamp-2 text-sm font-semibold leading-5 text-slate-900 underline-offset-2 hover:text-blue-700 hover:underline group-hover:text-blue-900">{p.nombre}</h3>
         {datos?.resenas > 0 && (
           <p className="flex items-center gap-1 text-xs text-slate-600">
             <Estrellas valor={Number(datos.estrellas)} size={14} />
@@ -74,7 +75,7 @@ function Tarjeta({ p, puesto, datos, onVer, className = "" }) {
           </p>
         )}
         <div className="mt-auto">
-          {antes > precio && <s className="block text-xs text-slate-400">{mxn(antes)}</s>}
+          {antes > precio && <s className="block text-xs text-slate-500">{mxn(antes)}</s>}
           <p className="text-lg font-extrabold text-[#0B1D3A]">
             {desde && <span className="mr-1 text-xs font-bold text-slate-500">Desde</span>}
             {mxn(precio)}
@@ -209,9 +210,7 @@ export default function MasVendidosPage({ productos, estado, categoria, onElegir
           <button type="button" onClick={onReintentar} className={`mt-4 rounded-full bg-[#0B1D3A] px-5 py-2.5 font-bold text-white ${foco}`}>Reintentar</button>
         </div>
       ) : cargando || (productos.length > 0 && !ranking) ? (
-        <div role="status" aria-label="Cargando" className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
-          {[1, 2, 3, 4].map((i) => <div key={i} className="aspect-[3/4] animate-pulse rounded-[22px] bg-slate-200" />)}
-        </div>
+        <EsqueletoProductos cuantos={4} className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4" />
       ) : !listo ? (
         <p className="py-16 text-center text-slate-600">Aún no hay productos disponibles.</p>
       ) : (

@@ -32,9 +32,9 @@ function Tarjeta({ p, onVer, horizontal }) {
         {p.imagenes?.[0] ? <img src={p.imagenes[0]} alt="" loading="lazy" className="h-full w-full object-contain" /> : <FotoVacia nombre={p.nombre} className="absolute inset-0" />}
       </div>
       <div className="min-w-0">
-        <h3 className="line-clamp-2 text-sm font-semibold text-slate-900">{p.nombre}</h3>
+        <h3 className="[font-family:inherit] line-clamp-2 text-sm font-semibold text-slate-900">{p.nombre}</h3>
         {p.antes > p.precio && (
-          <p className="mt-1 text-xs"><s className="text-slate-400">{mxn(p.antes)}</s> <b className="text-green-700">{Math.round((1 - p.precio / p.antes) * 100)}% OFF</b></p>
+          <p className="mt-1 text-xs"><s className="text-slate-500">{mxn(p.antes)}</s> <b className="text-green-700">{Math.round((1 - p.precio / p.antes) * 100)}% OFF</b></p>
         )}
         <p className="text-lg font-extrabold text-[#0B1D3A]">{mxn(p.precio)}</p>
         {p.precio >= ENVIO_GRATIS && <p className="flex items-center gap-1 text-xs font-bold text-green-700"><Truck size={13} aria-hidden="true" />Envío gratis</p>}

@@ -12,6 +12,7 @@ import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabase";
 import Carruseles from "./Carruseles";
 import useListaRegalos from "../hooks/useListaRegalos";
+import { EsqueletoDetalle } from "./Esqueletos";
 import AsistenteModal from "./AsistenteModal";
 import Estrellas from "./Estrellas";
 import { SelectorFotos, subirFotos, borrarFotos } from "./ResenaFotos";
@@ -166,7 +167,7 @@ function FormResena({ productoId, userId, mia, recargar }) {
   );
 }
 
-export default function ProductoDetallePage({ p, sinCatalogo, carrito, agregar, onVolver, onInicio, onCategoria, onReintentar, onComprar, onCuenta, productos, onVerProducto, onTodos }) {
+export default function ProductoDetallePage({ p, sinCatalogo, estadoCatalogo, carrito, agregar, onVolver, onInicio, onCategoria, onReintentar, onComprar, onCuenta, productos, onVerProducto, onTodos }) {
   const [n, setN] = useState(1);
   const [verMas, setVerMas] = useState(false);
   const opiniones = useRef(null);
@@ -180,11 +181,13 @@ export default function ProductoDetallePage({ p, sinCatalogo, carrito, agregar, 
   const cerrarAsistente = useCallback(() => setAsistente(null), []);
   useMetaProducto(p);
 
+  if (!p && sinCatalogo && estadoCatalogo === "cargando") return <EsqueletoDetalle />;
+
   if (!p) {
     return (
       <main className="mx-auto max-w-xl px-4 py-20 text-center" aria-live="polite">
-        <h1 className="text-2xl font-extrabold text-[#0B1D3A]">{sinCatalogo ? "Cargando producto…" : "No encontramos este producto"}</h1>
-        <p className="mt-2 text-slate-600">{sinCatalogo ? "Si tarda demasiado, vuelve a intentarlo." : "Puede que ya no esté disponible."}</p>
+        <h1 className="text-2xl font-extrabold text-[#0B1D3A]">{sinCatalogo ? "No pudimos cargar el producto" : "No encontramos este producto"}</h1>
+        <p className="mt-2 text-slate-600">{sinCatalogo ? "Revisa tu conexión y vuelve a intentarlo." : "Puede que ya no esté disponible."}</p>
         <div className="mt-6 flex justify-center gap-3">
           {sinCatalogo && <button onClick={onReintentar} className="rounded-full border border-slate-300 bg-white px-5 py-2.5 font-bold">Reintentar</button>}
           <button onClick={onInicio} className="rounded-full bg-[#0B1D3A] px-5 py-2.5 font-bold text-white">Ir al inicio</button>
@@ -257,7 +260,7 @@ export default function ProductoDetallePage({ p, sinCatalogo, carrito, agregar, 
             )}
           </button>
           <div>
-            {antes && <s className="text-slate-400">{mxn(antes)}</s>}
+            {antes && <s className="text-slate-500">{mxn(antes)}</s>}
             <p className="flex flex-wrap items-center gap-3 text-4xl font-extrabold text-[#0B1D3A]">
               {desde && <span className="text-base font-bold text-slate-500">Desde</span>}
               {mxn(precio)}

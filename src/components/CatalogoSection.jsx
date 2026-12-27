@@ -4,6 +4,7 @@ import { BadgePercent, ChevronLeft, ChevronRight, X } from "lucide-react";
 import { pasaPromo, nombrePromo } from "../PromocionesSection";
 import { Destello } from "./Kawaii";
 import ProductoCard from "./ProductoCard";
+import { EsqueletoProductos } from "./Esqueletos";
 import { cantidadEnCarrito } from "../hooks/useProductos";
 import { btn, normal } from "../config/tienda";
 
@@ -225,7 +226,7 @@ export default function CatalogoSection({
         </div>
       )}
       {estado === "cargando" ? (
-        <p role="status" className="animate-pulse py-16 text-center font-semibold text-blue-800">Cargando productos...</p>
+        <EsqueletoProductos />
       ) : estado === "error" ? (
         <div role="alert" className="py-16 text-center">
           <p className="mb-4">No se pudo cargar el inventario. Revisa tu conexión e inténtalo de nuevo.</p>

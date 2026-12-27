@@ -20,7 +20,8 @@ export function alClicEnlace(e, accion) {
 function leerRuta() {
   const [, vista, valor] = window.location.pathname.split("/");
   if (vista === "cuenta" && valor === "configuracion") return { vista: "configuracion", valor: "" };
-  if (vista === "lista-regalos") return { vista: "regalos", valor: "" };
+  // /lista-regalos?c=<token> = lista que alguien compartió
+  if (vista === "lista-regalos") return { vista: "regalos", valor: new URLSearchParams(window.location.search).get("c") || "" };
   if (vista === "carrito") return { vista: "carrito", valor: "" };
   if (vista === "mas-vendidos") {
     try { return { vista, valor: decodeURIComponent(valor || "") }; } catch { return { vista, valor: "" }; }

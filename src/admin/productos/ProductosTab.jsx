@@ -104,7 +104,7 @@ export default function ProductosTab({ api, avisar }) {
               <p className="line-clamp-2 text-sm font-semibold">{p.nombre}</p>
               <p className="text-xs text-slate-500">{p.categoria || "Sin categoría"}{p.activo === false ? " · Oculto" : ""}</p>
               <p className="text-sm font-bold">
-                {mxn(p.precio)} {p.precio_anterior ? <s className="font-normal text-slate-400">{mxn(p.precio_anterior)}</s> : null}
+                {mxn(p.precio)} {p.precio_anterior ? <s className="font-normal text-slate-500">{mxn(p.precio_anterior)}</s> : null}
               </p>
             </div>
             <div className="flex flex-col items-start gap-1">
