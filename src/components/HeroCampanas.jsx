@@ -7,7 +7,7 @@ export default function HeroCampanas({ onVer, envioGratis }) {
     <section className="mx-auto max-w-7xl px-4 pt-4">
       {/* Escritorio: los textos van dibujados en la imagen (el h1 queda solo para buscadores y lectores).
           Móvil: imagen vertical sin texto, con los textos y el botón en HTML encima. */}
-      <div className="relative max-sm:mx-auto max-sm:max-w-sm max-sm:overflow-hidden max-sm:rounded-[28px] max-sm:border-4 max-sm:border-marino">
+      <div className="relative mx-auto sm:max-w-[38rem] max-sm:max-w-sm max-sm:overflow-hidden max-sm:rounded-[28px] max-sm:border-4 max-sm:border-marino">
         <picture>
           <source media="(min-width: 640px)" srcSet="/hero-banner.webp" width="2500" height="1153" />
           <img src="/hero-banner-movil.webp" alt="" width="780" height="1200" fetchPriority="high" className="block h-auto w-full" />
