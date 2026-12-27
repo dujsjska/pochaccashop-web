@@ -1,50 +1,23 @@
 import { BadgePercent, Clock, Gift, Heart } from "lucide-react";
 
 // Banner de campaña de /promocion/:slug. Mismo esqueleto para todas; el tema cambia colores según el slug.
-const MARINO = "#0B1D3A";
-const ROSA = "#F9A8D4";
+const ROSA = "#EC4899";
 const DORADO = "#FACC15";
 
-// Campañas de fondo oscuro: texto blanco y decoraciones en rosa pastel y dorado
-const temaOscuro = ({ desde, hasta, halo, textoPill = hasta, ...extra }) => ({
+// Todas las campañas usan fondo pastel con texto marino; cada una cambia solo su tono
+const temaPastel = ({ desde, hasta, ...extra }) => ({
   desde,
   hasta,
-  halo,
-  textoPill,
-  texto: "#FFFFFF",
+  halo: "255,255,255",
   deco: { principal: ROSA, destello: DORADO, liston: ROSA, suave: DORADO },
-  titulo: [ROSA, DORADO],
-  circulo: "border-white/40 bg-white/10",
-  icono: ROSA,
-  vigencia: "border-white/30 bg-white/15",
   ...extra,
 });
 
 const PROMO_THEMES = {
-  "fin-de-ano": temaOscuro({ desde: "#0B1D3A", hasta: "#163A70", halo: "249,168,212", textoPill: MARINO }),
-  "descuento-20": temaOscuro({ desde: "#D81B60", hasta: "#9B0D3B", halo: "249,168,212", icono: "#FFFFFF" }),
-  "envio-gratis": temaOscuro({
-    desde: "#0F766E",
-    hasta: "#065F46",
-    halo: "249,168,212",
-    circulo: "border-[#F9A8D4] bg-white/10",
-    icono: "#FFFFFF",
-    iconoPill: Gift,
-    corazon: true,
-  }),
-  "ultimas-piezas": {
-    desde: "#FACC15",
-    hasta: "#EAB308",
-    halo: "255,255,255",
-    texto: MARINO,
-    textoPill: MARINO,
-    deco: { principal: ROSA, destello: MARINO, liston: MARINO, suave: "#FFFFFF" },
-    titulo: [ROSA, "#FFFFFF"],
-    circulo: "border-white/50 bg-white/25",
-    icono: MARINO,
-    iconoPill: Clock,
-    vigencia: "border-[#0B1D3A]/30 bg-[#0B1D3A]/15",
-  },
+  "fin-de-ano": temaPastel({ desde: "#DBEAFE", hasta: "#EFF6FF" }),
+  "descuento-20": temaPastel({ desde: "#FCE7F3", hasta: "#FDF2F8" }),
+  "envio-gratis": temaPastel({ desde: "#D1FAE5", hasta: "#ECFDF5", iconoPill: Gift, corazon: true }),
+  "ultimas-piezas": temaPastel({ desde: "#FEF3C7", hasta: "#FFFBEB", iconoPill: Clock }),
 };
 
 const ESTRELLA = "M0-1C.07-.33.33-.07 1 0 .33.07.07.33 0 1-.07.33-.33.07-1 0-.33-.07-.07-.33 0-1Z";
@@ -132,7 +105,6 @@ function Decoraciones({ viewBox, className, colores }) {
 export default function PromocionBanner({ slug, titulo, subtitulo, totalProductos, vigencia, icono: Icono = BadgePercent }) {
   const tema = PROMO_THEMES[slug] || PROMO_THEMES["fin-de-ano"];
   const { halo, deco } = tema;
-  const [brilloA, brilloB] = tema.titulo;
   const IconoPill = tema.iconoPill || Icono;
   const fondo = [
     `radial-gradient(38% 75% at 0% 100%, rgba(${halo},.24), transparent 70%)`,
@@ -144,16 +116,15 @@ export default function PromocionBanner({ slug, titulo, subtitulo, totalProducto
     // Las medidas en cqw conservan las proporciones del diseño en cualquier ancho
     <div className="@container mb-6">
       <header
-        className="relative isolate flex flex-col justify-center overflow-hidden rounded-[28px] border border-white/15 px-6 py-5 shadow-[inset_0_1px_0_rgba(255,255,255,.22),0_16px_36px_-18px_rgba(11,29,58,.6)] sm:min-h-[21cqw] sm:rounded-[32px] sm:px-[5.75cqw] sm:py-[1.6cqw]"
-        style={{ backgroundColor: tema.desde, backgroundImage: fondo, color: tema.texto }}
+        className="relative isolate flex flex-col justify-center overflow-hidden rounded-[28px] border border-white px-6 py-5 text-marino shadow-[0_16px_36px_-20px_rgba(11,29,58,.35)] sm:min-h-[21cqw] sm:rounded-[32px] sm:px-[5.75cqw] sm:py-[1.6cqw]"
+        style={{ backgroundColor: tema.desde, backgroundImage: fondo }}
       >
         {/* Pantallas chicas: solo el racimo superior, en la esquina */}
         <Decoraciones viewBox="1130 0 340 200" className="right-2 top-3 -z-10 h-16 w-28 sm:hidden" colores={deco} />
         <Decoraciones viewBox="980 0 513 640" className="inset-y-0 right-0 -z-10 hidden h-full w-[34.4%] sm:block" colores={deco} />
 
         <span
-          className={`grid h-12 w-12 place-items-center rounded-full border-2 sm:h-[4.4cqw] sm:w-[4.4cqw] ${tema.circulo}`}
-          style={{ color: tema.icono, boxShadow: `0 0 28px rgba(${halo},.35), inset 0 0 16px rgba(255,255,255,.12)` }}
+          className="grid h-12 w-12 place-items-center rounded-full border-2 border-white bg-white/70 sm:h-[4.4cqw] sm:w-[4.4cqw]"
         >
           <span className="relative block h-6 w-6 sm:h-[2.3cqw] sm:w-[2.3cqw]">
             <Icono aria-hidden="true" strokeWidth={2.2} className="h-full w-full" />
@@ -164,14 +135,14 @@ export default function PromocionBanner({ slug, titulo, subtitulo, totalProducto
         <h1 className="pocha-marca mt-3 text-[2rem] font-extrabold leading-[1.1] sm:mt-[.8cqw] sm:max-w-[68cqw] sm:text-[length:clamp(1.75rem,4.4cqw,3.5rem)]">
           <span className="relative inline-block">
             <svg aria-hidden="true" focusable="false" viewBox="-14 -14 40 52" className="pointer-events-none absolute -left-[.42em] bottom-[-.2em] h-[.65em] w-[.5em]">
-              <Brillante x={-4} y={-2} r={8} color={brilloA} />
-              <Brillante x={8} y={22} r={12} color={brilloB} retraso={0.9} />
+              <Brillante x={-4} y={-2} r={8} color={ROSA} />
+              <Brillante x={8} y={22} r={12} color={DORADO} retraso={0.9} />
             </svg>
             {titulo}
             <svg aria-hidden="true" focusable="false" viewBox="0 0 56 64" className="pointer-events-none absolute -right-[.4em] -top-[.22em] h-[.8em] w-[.7em]">
-              <Brillante x={10} y={10} r={9} color={brilloB} retraso={0.5} />
-              <Brillante x={32} y={24} r={17} color={brilloA} retraso={1.3} />
-              <Brillante x={46} y={53} r={9} color={brilloA} retraso={0.2} />
+              <Brillante x={10} y={10} r={9} color={DORADO} retraso={0.5} />
+              <Brillante x={32} y={24} r={17} color={ROSA} retraso={1.3} />
+              <Brillante x={46} y={53} r={9} color={ROSA} retraso={0.2} />
             </svg>
           </span>
         </h1>
@@ -182,12 +153,12 @@ export default function PromocionBanner({ slug, titulo, subtitulo, totalProducto
 
         <div className="mt-3 flex flex-wrap items-center gap-2 text-xs font-bold sm:mt-[1cqw] sm:gap-[1cqw] sm:text-[length:clamp(.75rem,1.3cqw,1.05rem)]">
           {totalProductos != null && (
-            <span className="inline-flex items-center gap-[.45em] rounded-full border-2 border-white bg-white px-[1.2em] py-[.6em] shadow-md" style={{ color: tema.textoPill }}>
+            <span className="inline-flex items-center gap-[.45em] rounded-full border-2 border-white bg-white px-[1.2em] py-[.6em] shadow-sm">
               <IconoPill aria-hidden="true" className="h-[1.2em] w-[1.2em]" />
               {totalProductos} {totalProductos === 1 ? "producto" : "productos"}
             </span>
           )}
-          {vigencia && <span className={`rounded-full border-2 px-[1.2em] py-[.6em] ${tema.vigencia}`}>{vigencia}</span>}
+          {vigencia && <span className="rounded-full border-2 border-white bg-white/60 px-[1.2em] py-[.6em]">{vigencia}</span>}
         </div>
       </header>
     </div>

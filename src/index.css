@@ -1,14 +1,54 @@
 /* src/index.css */
 @import "tailwindcss";
 
+/* ---------- Tokens de marca ---------- */
+@theme {
+  --color-marino: #0B1D3A;        /* texto y fondos oscuros: el único azul marino */
+  --color-rosa-marca: #EC4899;    /* acento de marca */
+  --color-rosa-suave: #F9A8D4;
+  --color-fondo: #F3F6FB;
+
+  /* Pasteles de tarjetas y bloques promocionales (texto marino encima) */
+  --color-pastel-azul: #DBEAFE;
+  --color-pastel-rosa: #FCE7F3;
+  --color-pastel-menta: #D1FAE5;
+  --color-pastel-crema: #FEF3C7;
+
+  --font-marca: 'Baloo 2', 'Plus Jakarta Sans', system-ui, sans-serif;
+
+  /* Una sola familia de azules: `sky-*` y `blue-*` comparten la misma escala */
+  --color-blue-50: #EFF6FF;
+  --color-blue-100: #DBEAFE;
+  --color-blue-200: #BFDBFE;
+  --color-blue-300: #93C5FD;
+  --color-blue-400: #60A5FA;
+  --color-blue-500: #3B82F6;
+  --color-blue-600: #2563EB;
+  --color-blue-700: #1D4ED8;
+  --color-blue-800: #1E40AF;
+  --color-blue-900: #1E3A8A;
+  --color-blue-950: #172554;
+  --color-sky-50: #EFF6FF;
+  --color-sky-100: #DBEAFE;
+  --color-sky-200: #BFDBFE;
+  --color-sky-300: #93C5FD;
+  --color-sky-400: #60A5FA;
+  --color-sky-500: #3B82F6;
+  --color-sky-600: #2563EB;
+  --color-sky-700: #1D4ED8;
+  --color-sky-800: #1E40AF;
+  --color-sky-900: #1E3A8A;
+  --color-sky-950: #172554;
+}
+
 /* Fondo general gris-azulado: las tarjetas blancas resaltan */
-body { background-color: #F3F6FB }
+body { background-color: var(--color-fondo) }
 
 /* ---------- Detalles compartidos con el HeaderBar ---------- */
 @keyframes pocha-brillo { 0%,100% { opacity: .35; transform: scale(.8) } 50% { opacity: 1; transform: scale(1.1) } }
 .pocha-brillo { animation: pocha-brillo 2.8s ease-in-out infinite }
 @media (prefers-reduced-motion: reduce) { .pocha-brillo { animation: none } }
-.pocha-marca { font-family: 'Baloo 2', 'Plus Jakarta Sans', system-ui, sans-serif }
+.pocha-marca { font-family: var(--font-marca) }
 
 /* Barra de píldoras: sin barra de desplazamiento gris (se usan flechas y deslizar) */
 .sin-barra { scrollbar-width: none; -ms-overflow-style: none }

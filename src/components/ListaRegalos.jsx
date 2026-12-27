@@ -7,8 +7,8 @@ import { cantidadEnCarrito, infoStock } from "../hooks/useProductos";
 import { calcularMayoreo } from "../utils/mayoreo";
 import { mxn } from "../config/tienda";
 
-const btnAmbar = "inline-flex items-center justify-center gap-1.5 rounded-full bg-gradient-to-b from-amber-300 to-amber-400 px-5 py-2.5 text-sm font-extrabold text-[#0B1B4A] shadow-[0_4px_10px_-4px_rgba(217,119,6,.6),inset_0_1px_0_rgba(255,255,255,.55)] transition hover:from-amber-200 hover:to-amber-300 focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-300/70 disabled:cursor-not-allowed disabled:from-slate-200 disabled:to-slate-200 disabled:text-slate-500 disabled:shadow-none";
-const btnSuave = "inline-flex items-center justify-center gap-1.5 rounded-full border-2 border-sky-200 bg-white px-5 py-2 text-sm font-extrabold text-[#0B1B4A] transition hover:border-sky-300 hover:bg-sky-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60";
+const btnAmbar = "inline-flex items-center justify-center gap-1.5 rounded-full bg-gradient-to-b from-amber-300 to-amber-400 px-5 py-2.5 text-sm font-extrabold text-marino shadow-[0_4px_10px_-4px_rgba(217,119,6,.6),inset_0_1px_0_rgba(255,255,255,.55)] transition hover:from-amber-200 hover:to-amber-300 focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-300/70 disabled:cursor-not-allowed disabled:from-slate-200 disabled:to-slate-200 disabled:text-slate-500 disabled:shadow-none";
+const btnSuave = "inline-flex items-center justify-center gap-1.5 rounded-full border-2 border-sky-200 bg-white px-5 py-2 text-sm font-extrabold text-marino transition hover:border-sky-300 hover:bg-sky-50 focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60";
 
 // Une una línea guardada con el catálogo actual: precio, stock y piezas que faltan en el carrito
 function resolver(item, productos, carrito) {
@@ -43,7 +43,7 @@ function Vacia({ onIrCatalogo }) {
       <span className="mx-auto grid h-20 w-20 place-items-center rounded-full bg-white shadow-sm ring-1 ring-pink-100">
         <Gift size={38} className="text-pink-400" aria-hidden="true" />
       </span>
-      <h2 className="mt-4 text-xl font-extrabold text-[#0B1B4A]">Tu lista de regalos está esperando</h2>
+      <h2 className="mt-4 text-xl font-extrabold text-marino">Tu lista de regalos está esperando</h2>
       <p className="mx-auto mt-1 max-w-sm text-sm text-slate-600">Guarda aquí los detalles que quieres regalar (o que te regalen) y pídelos cuando quieras.</p>
       <button type="button" className={`${btnAmbar} mt-5`} onClick={onIrCatalogo}>
         <ShoppingBag size={16} aria-hidden="true" />Ver catálogo
@@ -73,7 +73,7 @@ function Linea({ linea, onPasar, onQuitar, onCantidad, onVerProducto }) {
 
         {disponible && (
           <>
-            <p className="mt-1 text-lg font-extrabold text-[#0B1B4A]">{mxn(precios.importe)}</p>
+            <p className="mt-1 text-lg font-extrabold text-marino">{mxn(precios.importe)}</p>
             <p className="text-xs text-slate-600">
               {precios.escalonActivo && <s className="mr-1 text-slate-400">{mxn(precios.precioBase)}</s>}
               <b>{mxn(precios.precioUnitario)} c/u</b>
@@ -154,7 +154,7 @@ export default function ListaRegalos({ productos, estado, carrito, onPasarAlCarr
         </ul>
 
         <div className="mt-4 rounded-[22px] border border-pink-100 bg-gradient-to-b from-sky-50 to-pink-50 p-4">
-          <div className="flex items-center justify-between text-[#0B1B4A]">
+          <div className="flex items-center justify-between text-marino">
             <span className="font-semibold">Total estimado</span>
             <span className="text-xl font-extrabold">{mxn(total)}</span>
           </div>
@@ -177,7 +177,7 @@ export default function ListaRegalos({ productos, estado, carrito, onPasarAlCarr
 
   return (
     <section className="mx-auto max-w-3xl px-4 py-8">
-      <h1 className="mb-4 flex items-center gap-2 text-2xl font-extrabold text-[#0B1B4A]">
+      <h1 className="mb-4 flex items-center gap-2 text-2xl font-extrabold text-marino">
         <Gift size={26} className="text-pink-400" aria-hidden="true" />
         Lista de regalos
         {cantidadTotal > 0 && <span className="rounded-full bg-pink-100 px-2.5 py-0.5 text-sm text-pink-700">{cantidadTotal}</span>}

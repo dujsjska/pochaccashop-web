@@ -6,12 +6,12 @@ import { BadgePercent, ChevronLeft, ChevronRight, Clock, Sparkles, Truck } from 
 // ───────────── Configuración (edítala aquí) ─────────────
 const TOPE_COMPLEMENTO = 200; // "Completa tu envío gratis": productos de hasta este precio
 // Vigencia en formato AAAA-MM-DD. Pasada esa fecha la campaña se oculta sola. Sin "hasta" = sin fecha límite.
-// `claro: true` = tarjeta de fondo claro (texto oscuro). `icono` es solo decorativo.
+// `estilo` es un fondo pastel (el texto siempre es marino). `icono` es solo decorativo.
 export const CAMPANAS = [
-  { id: "ofertas", slug: "fin-de-ano", icono: BadgePercent, estilo: "bg-blue-900 text-white", hasta: "2026-12-31", titulo: "Ofertas de fin de año", sub: (s) => `Hasta ${s.maxDesc}% de descuento en productos seleccionados` },
-  { id: "desc20", slug: "descuento-20", icono: Sparkles, estilo: "bg-rose-700 text-white", hasta: "2026-12-31", titulo: "20% o más de descuento", sub: () => "Los mayores ahorros del catálogo" },
-  { id: "completa", slug: "envio-gratis", icono: Truck, estilo: "bg-emerald-800 text-white", titulo: "Completa tu envío gratis", sub: (s) => `Complementos de hasta ${mxn(TOPE_COMPLEMENTO)} para llegar a ${mxn(s.envioGratis)}` },
-  { id: "ultimas", slug: "ultimas-piezas", icono: Clock, estilo: "bg-amber-400 text-slate-900", claro: true, titulo: "Últimas piezas", sub: () => "Quedan pocas unidades de estos productos" },
+  { id: "ofertas", slug: "fin-de-ano", icono: BadgePercent, estilo: "bg-pastel-azul", hasta: "2026-12-31", titulo: "Ofertas de fin de año", sub: (s) => `Hasta ${s.maxDesc}% de descuento en productos seleccionados` },
+  { id: "desc20", slug: "descuento-20", icono: Sparkles, estilo: "bg-pastel-rosa", hasta: "2026-12-31", titulo: "20% o más de descuento", sub: () => "Los mayores ahorros del catálogo" },
+  { id: "completa", slug: "envio-gratis", icono: Truck, estilo: "bg-pastel-menta", titulo: "Completa tu envío gratis", sub: (s) => `Complementos de hasta ${mxn(TOPE_COMPLEMENTO)} para llegar a ${mxn(s.envioGratis)}` },
+  { id: "ultimas", slug: "ultimas-piezas", icono: Clock, estilo: "bg-pastel-crema", titulo: "Últimas piezas", sub: () => "Quedan pocas unidades de estos productos" },
 ];
 
 const mxn = (n) => new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN", maximumFractionDigits: 0 }).format(n);
@@ -122,21 +122,19 @@ export default function PromocionesSection({ productos, activa, onElegir, onAbri
               const lista = grupos[c.id];
               const fotos = lista.filter((p) => p.foto).slice(0, 2);
               const Icono = c.icono;
-              const claro = !!c.claro;
               return (
                 <a key={c.id} href={rutaPromocion(c.slug)} onClick={(e) => alClicEnlace(e, () => onAbrirCampana(c.slug))}
-                  className={`group relative isolate flex min-h-72 w-[82%] flex-none snap-start flex-col overflow-hidden rounded-[28px] border p-5 text-left shadow-[inset_0_1px_0_rgba(255,255,255,.35),0_10px_24px_-12px_rgba(8,20,58,.55)] transition duration-300 hover:-translate-y-1 hover:shadow-[inset_0_1px_0_rgba(255,255,255,.35),0_18px_32px_-12px_rgba(8,20,58,.6)] focus:outline-none focus:ring-4 focus:ring-blue-300 motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:w-80 ${c.estilo} ${claro ? "border-amber-700/25" : "border-amber-300/40"}`}>
-                  {/* Profundidad: brillo superior + sombra inferior + orbe suave */}
-                  <span aria-hidden="true" className={`pointer-events-none absolute inset-0 -z-10 ${claro ? "bg-gradient-to-br from-white/55 via-transparent to-amber-600/20" : "bg-gradient-to-br from-white/15 via-transparent to-black/30"}`} />
-                  <span aria-hidden="true" className={`pointer-events-none absolute -right-12 -top-12 -z-10 h-40 w-40 rounded-full blur-2xl ${claro ? "bg-white/50" : "bg-white/15"}`} />
-                  <Destello className="right-5 top-5" size={14} color={claro ? "#FFFFFF" : "#FDE68A"} />
-                  <Destello className="right-12 top-12" size={9} color={claro ? "#FFFFFF" : "#F9A8C9"} />
+                  className={`group relative isolate flex min-h-72 w-[82%] flex-none snap-start flex-col overflow-hidden rounded-[28px] border border-white p-5 text-left text-marino shadow-[0_10px_24px_-14px_rgba(11,29,58,.35)] transition duration-300 hover:-translate-y-1 hover:shadow-[0_18px_32px_-14px_rgba(11,29,58,.45)] focus:outline-none focus:ring-4 focus:ring-blue-300 motion-reduce:transition-none motion-reduce:hover:translate-y-0 sm:w-80 ${c.estilo}`}>
+                  {/* Orbe suave para dar profundidad */}
+                  <span aria-hidden="true" className="pointer-events-none absolute -right-12 -top-12 -z-10 h-40 w-40 rounded-full bg-white/60 blur-2xl" />
+                  <Destello className="right-5 top-5" size={14} color="#FACC15" />
+                  <Destello className="right-12 top-12" size={9} color="#EC4899" />
 
-                  <span className={`grid h-9 w-9 place-items-center rounded-full ring-1 ${claro ? "bg-slate-900/10 ring-slate-900/15" : "bg-white/15 ring-white/35"}`}>
+                  <span className="grid h-9 w-9 place-items-center rounded-full bg-white/70 ring-1 ring-marino/10">
                     <Icono size={18} aria-hidden="true" />
                   </span>
                   <h3 className="mt-3 text-2xl font-extrabold leading-tight tracking-tight">{c.titulo}</h3>
-                  <p className={`mt-1.5 text-sm ${claro ? "text-slate-800" : "opacity-90"}`}>{c.sub(stats)}</p>
+                  <p className="mt-1.5 text-sm">{c.sub(stats)}</p>
 
                   {/* Zona inferior: el collage y el botón van en filas separadas, nunca se encimen */}
                   <div className="mt-auto pt-4">
@@ -147,10 +145,10 @@ export default function PromocionesSection({ productos, activa, onElegir, onAbri
                         ))}
                       </div>
                     )}
-                    <span className={`flex w-full items-center justify-center rounded-full bg-white px-4 py-2 text-xs font-bold text-slate-900 shadow-md transition group-hover:shadow-lg ${claro ? "ring-1 ring-amber-700/20" : "ring-1 ring-amber-300/60"}`}>
+                    <span className="flex w-full items-center justify-center rounded-full bg-white px-4 py-2 text-xs font-bold shadow-sm ring-1 ring-marino/10 transition group-hover:shadow-md">
                       Ver {plural(lista.length)}
                     </span>
-                    <p className={`mt-3 text-center text-xs ${claro ? "text-slate-800" : "opacity-80"}`}>{textoVigencia(c)}</p>
+                    <p className="mt-3 text-center text-xs">{textoVigencia(c)}</p>
                   </div>
                 </a>
               );

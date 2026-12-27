@@ -53,13 +53,13 @@ export function ImagenTarjeta({ p, abrir, agotado }) {
       </div>
       {p.antes && (
         <span
-          className="absolute left-3 top-3 rounded-full px-2.5 py-0.5 text-[0.7rem] font-extrabold leading-5 text-[#0B1B4A] shadow-sm"
+          className="absolute left-3 top-3 rounded-full px-2.5 py-0.5 text-[0.7rem] font-extrabold leading-5 text-marino shadow-sm"
           style={{ background: "radial-gradient(circle at 35% 30%, #FFF3B0 0%, #FDE68A 55%, #FACC15 100%)" }}
         >
           -{Math.round((1 - p.precio / p.antes) * 100)}%
         </span>
       )}
-      {agotado && <span className="absolute right-3 top-3 rounded-full bg-[#0B1B4A] px-2.5 py-0.5 text-[0.7rem] font-bold leading-5 text-white shadow-sm">Agotado</span>}
+      {agotado && <span className="absolute right-3 top-3 rounded-full bg-marino px-2.5 py-0.5 text-[0.7rem] font-bold leading-5 text-white shadow-sm">Agotado</span>}
       {multi && (
         <span className="pointer-events-none absolute bottom-2 left-1/2 flex -translate-x-1/2 items-center gap-1 rounded-full bg-slate-900/35 px-1.5 py-1 backdrop-blur-sm">
           {validas.slice(0, 5).map((_, k) => <i key={k} className={`h-1.5 rounded-full transition-all ${k === activa ? "w-3.5 bg-amber-300" : "w-1.5 bg-white/80"}`} />)}
@@ -116,7 +116,7 @@ export default function ProductoCard({ p, enCarrito, onVista, onAgregar }) {
         </div>
         <div className="mb-3 mt-2">
           <s className="block h-4 text-xs leading-4 text-slate-500">{p.antes ? mxn(p.antes) : ""}</s>
-          <span className="block text-xl font-extrabold leading-7 text-[#0B1B4A] sm:text-2xl">{mxn(p.precio)}</span>
+          <span className="block text-xl font-extrabold leading-7 text-marino sm:text-2xl">{mxn(p.precio)}</span>
           <p className="flex h-4 items-center gap-1 text-xs font-semibold leading-4 text-green-700">
             {p.antes && <><Corazon size={10} />Ahorras {mxn(p.antes - p.precio)}</>}
           </p>
@@ -127,7 +127,7 @@ export default function ProductoCard({ p, enCarrito, onVista, onAgregar }) {
           className={`mt-auto inline-flex w-full items-center justify-center gap-1.5 rounded-full px-2 py-2.5 text-xs font-extrabold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-amber-300/70 sm:text-sm ${
             info.agotado || info.sinConfirmar
               ? "cursor-not-allowed bg-slate-200 text-slate-600"
-              : "bg-gradient-to-b from-amber-300 to-amber-400 text-[#0B1B4A] shadow-[0_4px_10px_-4px_rgba(217,119,6,.6),inset_0_1px_0_rgba(255,255,255,.55)] hover:from-amber-200 hover:to-amber-300 active:translate-y-px"
+              : "bg-gradient-to-b from-amber-300 to-amber-400 text-marino shadow-[0_4px_10px_-4px_rgba(217,119,6,.6),inset_0_1px_0_rgba(255,255,255,.55)] hover:from-amber-200 hover:to-amber-300 active:translate-y-px"
           }`}
         >
           {!info.agotado && !info.sinConfirmar && <ShoppingBag size={16} aria-hidden="true" className="hidden shrink-0 min-[420px]:block" />}
