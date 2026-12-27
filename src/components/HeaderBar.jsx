@@ -202,12 +202,13 @@ export default function HeaderBar({ user, perfil, piezas = 0, busqueda, setBusqu
       </div>
 
       {/* ---- Franja: ubicación + navegación secundaria (en escritorio van en la misma línea) ---- */}
-      <div className="relative mx-auto max-w-7xl px-1 pb-2 pt-3.5 sm:px-4">
+      {/* En escritorio, dos columnas iguales a los lados dejan el menú siempre al centro */}
+      <div className="mx-auto max-w-7xl px-1 pb-2 pt-3.5 sm:px-4 lg:grid lg:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] lg:items-center lg:gap-x-2">
         {ubicacion && (
-          <div className="mb-1 flex lg:absolute lg:bottom-2 lg:left-4 lg:top-3.5 lg:z-10 lg:mb-0 lg:max-w-[16rem] lg:items-center xl:max-w-[20rem]">{ubicacion}</div>
+          <div className="mb-1 flex min-w-0 lg:mb-0">{ubicacion}</div>
         )}
-        <nav aria-label="Principal">
-          <div className="flex flex-wrap justify-center gap-0.5 min-[400px]:gap-1 sm:gap-2 lg:justify-end">
+        <nav aria-label="Principal" className="lg:col-start-2">
+          <div className="flex flex-wrap justify-center gap-0.5 min-[400px]:gap-1 sm:gap-2">
             {menu.map(([t, accion, activo]) => (
               <button key={t} type="button" onClick={accion} aria-current={activo ? "page" : undefined} className={`pocha-marca whitespace-nowrap rounded-full border-2 px-1.5 py-0.5 text-[0.75rem] font-bold min-[400px]:px-2.5 min-[400px]:text-[0.8rem] text-marino transition focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300 sm:px-4 sm:py-1 sm:text-[0.95rem] ${activo ? "border-marino bg-rosa-suave shadow-[2px_2px_0_#0B1D3A]" : "border-transparent hover:border-marino hover:bg-white"}`}>
                 {t}
