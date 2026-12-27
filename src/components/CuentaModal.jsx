@@ -2,40 +2,43 @@
 // Modal de cuenta (split-card): iniciar sesión / crear cuenta / Google.
 // MisPedidos y MisDatos se exportan para la página de Configuración (ConfiguracionPage.jsx).
 import { useEffect, useState } from "react";
-import { X, Loader2, LogOut, Mail, Lock, Eye, EyeOff, User, Phone, ShoppingBag, Heart, Sparkles } from "lucide-react";
+import { X, Check, Loader2, LogOut, Mail, Lock, Eye, EyeOff, User, Phone, ShoppingBag } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabase";
 
 const AZUL = "#0B1D3A";
-const btn = "rounded-xl bg-amber-400 text-slate-900 font-bold px-5 py-3 transition hover:bg-amber-300 focus:outline-none focus:ring-4 focus:ring-blue-300 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed";
+const btn = "pk-btn";
 const CORREO_VALIDO = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 const mxn = (n) => new Intl.NumberFormat("es-MX", { style: "currency", currency: "MXN" }).format(Number(n) || 0);
 const fecha = (iso) => new Date(iso).toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" });
 
 const ESTADOS = {
-  pendiente: ["Pendiente de pago", "bg-amber-100 text-amber-800"],
-  pagado: ["Pagado", "bg-green-100 text-green-800"],
-  enviado: ["Enviado", "bg-blue-100 text-blue-800"],
-  cancelado: ["Cancelado", "bg-red-100 text-red-800"],
+  pendiente: ["Pendiente de pago", "bg-dorado"],
+  pagado: ["Pagado", "bg-green-200"],
+  enviado: ["Enviado", "bg-celeste"],
+  entregado: ["Entregado", "bg-green-200"],
+  cancelado: ["Cancelado", "bg-red-200"],
 };
+// Recorrido visual de un pedido; "cancelado" no forma parte de la línea
+const SEGUIMIENTO = ["pendiente", "pagado", "enviado", "entregado"];
+const PASOS_SEGUIMIENTO = ["Registrado", "Pagado", "Enviado", "Entregado"];
 const METODOS = { spei: "Transferencia SPEI", tarjeta: "Tarjeta / OXXO (Mercado Pago)" };
 
 function Aviso({ tipo = "error", children }) {
   if (!children) return null;
-  const estilo = tipo === "ok" ? "bg-green-50 text-green-800 border-green-200" : "bg-red-50 text-red-700 border-red-200";
-  return <p role={tipo === "ok" ? "status" : "alert"} className={`rounded-xl border px-3 py-2 text-sm ${estilo}`}>{children}</p>;
+  return <p role={tipo === "ok" ? "status" : "alert"} className={`pk-aviso ${tipo === "ok" ? "pk-ok" : "pk-mal"}`}>{children}</p>;
 }
 
 // Selector tipo píldora (Iniciar sesión / Crear cuenta)
 function PestanasPildora({ valor, cambiar, opciones }) {
   return (
-    <div role="tablist" className="flex rounded-full border border-slate-200 bg-white">
+    <div role="tablist" className="flex gap-1 rounded-2xl border-2 border-marino bg-celeste p-1">
       {opciones.map(([id, texto]) => {
         const activo = valor === id;
         return (
           <button key={id} type="button" role="tab" aria-selected={activo} onClick={() => cambiar(id)}
-            className={`flex-1 rounded-full px-3 py-3 text-sm font-bold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 ${activo ? "text-white" : "text-slate-700 hover:text-blue-900"}`}
+            className={`min-h-11 flex-1 rounded-xl px-3 text-sm font-extrabold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-rosa-marca/45 ${activo ? "text-white" : "text-marino hover:bg-white"}`}
             style={activo ? { background: AZUL } : undefined}>
             {texto}
           </button>
@@ -48,11 +51,11 @@ function PestanasPildora({ valor, cambiar, opciones }) {
 // Input con ícono lateral azul marino
 function CampoIcono({ icono: Icono, derecha = null, ...props }) {
   return (
-    <div className="flex items-stretch overflow-hidden rounded-xl border border-slate-300 bg-white focus-within:ring-2 focus-within:ring-blue-600">
-      <span className="flex w-12 shrink-0 items-center justify-center text-white" style={{ background: AZUL }}>
+    <div className="flex items-stretch overflow-hidden rounded-xl border-2 border-[#C5D6F2] bg-white transition focus-within:border-marino focus-within:ring-4 focus-within:ring-rosa-marca/20">
+      <span className="flex w-11 shrink-0 items-center justify-center text-marino">
         <Icono size={20} aria-hidden="true" />
       </span>
-      <input className="min-w-0 flex-1 bg-transparent px-3 py-3 outline-none placeholder:text-slate-400" {...props} />
+      <input className="min-h-12 min-w-0 flex-1 bg-transparent py-3 pr-3 font-medium text-marino outline-none placeholder:font-normal placeholder:text-slate-500" {...props} />
       {derecha}
     </div>
   );
@@ -99,12 +102,12 @@ function Recuperar({ correoInicial, volver }) {
           <CampoIcono icono={Mail} type="email" placeholder="Correo electrónico" aria-label="Correo electrónico" autoComplete="email"
             value={correo} onChange={(e) => { setCorreo(e.target.value); setError(""); }} />
           <Aviso>{error}</Aviso>
-          <button type="submit" disabled={enviando} className={`${btn} flex w-full items-center justify-center gap-2 py-3.5 text-lg`}>
+          <button type="submit" disabled={enviando} className={`${btn} w-full !text-base`}>
             {enviando && <Loader2 size={18} className="animate-spin" />}Enviar enlace
           </button>
         </form>
       )}
-      <button type="button" onClick={() => volver(correo)} className="block w-full text-sm font-bold text-blue-800 hover:underline">
+      <button type="button" onClick={() => volver(correo)} className="pk-enlace block w-full">
         Volver a iniciar sesión
       </button>
     </div>
@@ -173,7 +176,7 @@ function Acceso() {
 
   const ojo = (
     <button type="button" onClick={() => setVerClave((v) => !v)} aria-label={verClave ? "Ocultar contraseña" : "Mostrar contraseña"} aria-pressed={verClave}
-      className="flex w-11 shrink-0 items-center justify-center text-slate-500 hover:text-blue-900 focus:outline-none focus-visible:text-blue-900">
+      className="flex w-11 shrink-0 items-center justify-center text-slate-600 hover:text-marino focus:outline-none focus-visible:bg-celeste focus-visible:text-marino">
       {verClave ? <EyeOff size={20} /> : <Eye size={20} />}
     </button>
   );
@@ -199,37 +202,37 @@ function Acceso() {
         {modo === "entrar" && (
           <div className="text-right">
             <button type="button" disabled={ocupado} onClick={() => { setModo("recuperar"); setError(""); setOk(""); }}
-              className="text-sm font-bold text-blue-800 hover:underline focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-300">
+              className="pk-enlace">
               ¿Olvidaste tu contraseña?
             </button>
           </div>
         )}
         <Aviso tipo="ok">{ok}</Aviso>
         <Aviso>{error}</Aviso>
-        <button type="submit" disabled={ocupado} className={`${btn} flex w-full items-center justify-center gap-2 py-3.5 text-lg`}>
+        <button type="submit" disabled={ocupado} className={`${btn} w-full !text-base`}>
           {enviando && <Loader2 size={18} className="animate-spin" />}
           {modo === "registro" ? "Crear mi cuenta" : "Entrar"}
         </button>
       </form>
 
       <div className="flex items-center gap-3" role="separator" aria-label="o">
-        <span className="h-px flex-1 bg-slate-200" />
-        <span className="flex h-8 w-8 items-center justify-center rounded-full border border-slate-200 bg-white text-xs font-semibold text-slate-600">o</span>
-        <span className="h-px flex-1 bg-slate-200" />
+        <span className="h-0.5 flex-1 bg-celeste" />
+        <span className="text-xs font-bold text-slate-600">o</span>
+        <span className="h-0.5 flex-1 bg-celeste" />
       </div>
 
       <button type="button" onClick={entrarConGoogle} disabled={ocupado}
-        className="flex w-full items-center justify-center gap-3 rounded-xl border border-slate-300 bg-white px-5 py-3 font-semibold text-slate-800 transition hover:bg-slate-50 focus:outline-none focus:ring-4 focus:ring-blue-300 disabled:cursor-not-allowed disabled:opacity-60">
+        className="pk-btn-sec w-full">
         {conGoogle ? <Loader2 size={20} className="animate-spin" /> : <IconoGoogle />}
         {conGoogle ? "Conectando con Google…" : "Continuar con Google"}
       </button>
 
-      <div className="flex items-center gap-4 rounded-2xl bg-amber-50 p-4">
-        <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-amber-400" style={{ color: AZUL }}>
+      <div className="flex items-center gap-3 rounded-2xl border-2 border-dashed border-[#C5D6F2] bg-fondo p-3.5">
+        <span className="flex h-11 w-11 shrink-0 -rotate-6 items-center justify-center rounded-xl border-2 border-marino bg-dorado text-marino">
           <ShoppingBag size={22} aria-hidden="true" />
         </span>
-        <p className="text-sm text-slate-700">
-          <span className="block">Para comprar y opinar necesitas una cuenta.</span>
+        <p className="text-sm text-marino">
+          <span className="block font-bold">Para comprar y opinar necesitas una cuenta.</span>
           Tu carrito se guarda mientras inicias sesión.
         </p>
       </div>
@@ -261,7 +264,7 @@ export function MisPedidos() {
     return () => { vivo = false; };
   }, [intento]);
 
-  if (estado === "cargando") return <p className="flex items-center gap-2 py-6 text-sm text-slate-500"><Loader2 size={18} className="animate-spin" />Cargando tus pedidos…</p>;
+  if (estado === "cargando") return <p role="status" className="pk-cargando"><Loader2 size={18} className="animate-spin" />Cargando tus pedidos…</p>;
   if (estado === "error") {
     return (
       <div className="space-y-3 py-4">
@@ -271,29 +274,49 @@ export function MisPedidos() {
     );
   }
   if (!pedidos.length) {
-    return <p className="rounded-xl bg-slate-50 p-4 text-sm text-slate-600">Aún no tienes pedidos en tu cuenta. Los que hagas con tu sesión iniciada aparecerán aquí.</p>;
+    return <p className="pk-vacio">Aún no tienes pedidos en tu cuenta. Los que hagas con tu sesión iniciada aparecerán aquí.</p>;
   }
 
   return (
-    <ul className="space-y-3">
+    <ul className="space-y-4">
       {pedidos.map((p) => {
-        const [etiqueta, color] = ESTADOS[p.estado] ?? [p.estado, "bg-slate-100 text-slate-700"];
+        const [etiqueta, color] = ESTADOS[p.estado] ?? [p.estado, "bg-slate-200"];
+        const avance = SEGUIMIENTO.indexOf(p.estado);
         return (
-          <li key={p.id} className="rounded-2xl border border-slate-200 p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-extrabold">{p.folio}</p>
-              <span className={`rounded-full px-3 py-1 text-xs font-bold ${color}`}>{etiqueta}</span>
+          <li key={p.id} className="pk-bloque overflow-hidden">
+            <div className="border-b-2 border-dashed border-[#C5D6F2] bg-fondo px-4 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="pocha-marca text-lg font-extrabold text-marino">{p.folio}</p>
+                <span className={`pk-chip ${color}`}>{etiqueta}</span>
+              </div>
+              <p className="text-xs text-slate-600">{fecha(p.created_at)} · {METODOS[p.metodo_pago] ?? p.metodo_pago}</p>
             </div>
-            <p className="text-xs text-slate-500">{fecha(p.created_at)} · {METODOS[p.metodo_pago] ?? p.metodo_pago}</p>
-            <ul className="mt-2 space-y-1 text-sm">
+            {avance >= 0 && (
+              <ol aria-label={`Seguimiento del pedido ${p.folio}`} className="flex px-2 pt-4">
+                {PASOS_SEGUIMIENTO.map((texto, i) => (
+                  <li key={texto} aria-current={i === avance ? "step" : undefined} className="relative flex flex-1 flex-col items-center gap-1 text-center">
+                    {i > 0 && <span aria-hidden="true" className={`absolute right-1/2 top-[10px] h-1 w-full ${i <= avance ? "bg-rosa-marca" : "bg-[#C5D6F2]"}`} />}
+                    <span aria-hidden="true" className={`relative z-10 grid h-6 w-6 place-items-center rounded-full border-2 ${i <= avance ? "border-marino bg-marino text-white" : "border-[#C5D6F2] bg-white"}`}>
+                      {i <= avance && <Check size={13} strokeWidth={3.5} />}
+                    </span>
+                    <span className={`text-[11px] leading-tight sm:text-xs ${i <= avance ? "font-extrabold text-marino" : "font-semibold text-slate-500"}`}>
+                      {texto}<span className="sr-only">{i <= avance ? " (completado)" : " (pendiente)"}</span>
+                    </span>
+                  </li>
+                ))}
+              </ol>
+            )}
+            <div className="p-4">
+            <ul className="space-y-1.5 text-sm text-marino">
               {(p.pedido_items ?? []).map((it) => (
                 <li key={it.id} className="flex justify-between gap-3">
                   <span>{it.cantidad} × {it.productos?.nombre ?? "Producto ya no disponible"}</span>
-                  <span className="text-slate-600">{mxn(it.precio_unitario * it.cantidad)}</span>
+                  <span className="whitespace-nowrap font-semibold tabular-nums">{mxn(it.precio_unitario * it.cantidad)}</span>
                 </li>
               ))}
             </ul>
-            <p className="mt-2 flex justify-between border-t pt-2 text-sm font-extrabold"><span>Total (con envío)</span><span>{mxn(p.total)}</span></p>
+            <p className="mt-3 flex items-center justify-between gap-3 border-t-2 border-celeste pt-3 text-sm font-extrabold text-marino"><span>Total (con envío)</span><span className="pocha-marca text-xl">{mxn(p.total)}</span></p>
+            </div>
           </li>
         );
       })}
@@ -318,44 +341,21 @@ function LogoPochacco({ className = "" }) {
   );
 }
 
-// Nubes sutiles, un tono más claro que el fondo, detrás de la mascota
-function NubesFondo() {
-  return (
-    <svg viewBox="0 0 400 260" className="pointer-events-none absolute bottom-0 left-0 z-0 w-full" aria-hidden="true">
-      <g fill="#142a50">
-        <path d="M-20 250c0-34 24-58 56-58 6-30 34-50 66-50 26 0 48 14 58 34 8-4 16-6 26-6 30 0 54 24 54 54v76H-20z" />
-        <path d="M200 260c0-28 20-48 46-48 4-24 26-42 54-42 22 0 40 12 48 28 6-3 14-5 22-5 26 0 46 20 46 46v61H200z" />
-      </g>
-      <g fill="#1a3560" opacity=".7">
-        <path d="M60 260c0-22 16-38 38-38 4-18 20-30 40-30 16 0 30 9 36 21 5-2 11-3 17-3 20 0 36 16 36 36v14H60z" />
-      </g>
-    </svg>
-  );
-}
-
 function PanelMarca({ conSesion }) {
   const [imgOk, setImgOk] = useState(true);
   return (
-    <aside className="relative hidden shrink-0 overflow-hidden text-white md:block md:w-[44%]" style={{ background: AZUL }}>
-      <NubesFondo />
-
-      {/* Corazones y destellos en contorno, repartidos por el panel */}
-      <Heart size={28} strokeWidth={1.8} className="absolute left-[9%] top-[40%] z-10 text-white/80" aria-hidden="true" />
-      <Heart size={28} strokeWidth={1.8} className="absolute right-[24%] top-[47%] z-10 text-amber-400" aria-hidden="true" />
-      <Heart size={16} strokeWidth={1.8} className="absolute left-[44%] top-[56%] z-10 text-white/40" aria-hidden="true" />
-      <Sparkles size={28} strokeWidth={1.6} className="absolute bottom-[8%] left-[8%] z-10 text-white/80" aria-hidden="true" />
-      <Sparkles size={16} strokeWidth={1.6} className="absolute right-[30%] top-[33%] z-10 text-amber-400/80" aria-hidden="true" />
-      <Sparkles size={16} strokeWidth={1.6} className="absolute left-[30%] top-[62%] z-10 text-white/50" aria-hidden="true" />
+    <aside className="relative hidden shrink-0 overflow-hidden text-white md:block md:w-[42%]" style={{ background: AZUL }}>
+      <div aria-hidden="true" className="pointer-events-none absolute inset-3 rounded-[20px] border-2 border-dashed border-rosa-suave/70" />
 
       {/* Encabezado */}
-      <div className="relative z-30 flex flex-col items-center px-8 pb-0 pt-12 pr-14 text-center lg:pr-20">
-        <p className="flex items-center justify-center gap-3 text-3xl font-extrabold tracking-tight">
+      <div className="relative z-30 px-9 pt-10">
+        <p className="pocha-marca flex items-center gap-3 text-2xl font-extrabold">
           <LogoPochacco className="h-9 w-auto" />
-          <span>Pochacca<span className="text-amber-400">Shop</span></span>
+          <span>Pochacca<span className="text-dorado">Shop</span></span>
         </p>
-        <span className="mt-4 h-[3px] w-14 rounded-full bg-amber-400" aria-hidden="true" />
-        <h2 className="mt-8 text-2xl font-extrabold">{conSesion ? "¡Qué gusto verte!" : "¡Bienvenido de nuevo!"}</h2>
-        <p className="mt-3 max-w-xs text-base leading-relaxed text-slate-200">
+        <h2 className="mt-8 text-4xl font-extrabold leading-none">{conSesion ? "¡Qué gusto verte!" : "¡Bienvenido de nuevo!"}</h2>
+        <span className="mt-4 block h-2 w-20 -rotate-2 rounded-full bg-rosa-marca" aria-hidden="true" />
+        <p className="mt-4 max-w-xs text-base leading-relaxed text-celeste">
           {conSesion
             ? "Revisa tus pedidos y mantén tus datos de envío al día para comprar más rápido."
             : "Inicia sesión para continuar y disfrutar de beneficios exclusivos."}
@@ -372,12 +372,6 @@ function PanelMarca({ conSesion }) {
           <ShoppingBag size={56} />
         </div>
       )}
-
-      {/* Curva divisoria en "S": relleno blanco que se funde con el formulario + borde dorado */}
-      <svg className="pointer-events-none absolute inset-y-0 -right-px z-20 h-full w-20 lg:w-28" viewBox="0 0 100 800" preserveAspectRatio="none" aria-hidden="true">
-        <path d="M72 0 C92 110 92 220 58 330 C24 440 14 540 44 640 C60 705 52 760 30 800 L100 800 L100 0 Z" fill="#ffffff" />
-        <path d="M72 0 C92 110 92 220 58 330 C24 440 14 540 44 640 C60 705 52 760 30 800" fill="none" stroke="#FFC107" strokeWidth="3.5" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
-      </svg>
     </aside>
   );
 }
@@ -396,33 +390,33 @@ export default function CuentaModal({ cerrar }) {
   const conSesion = Boolean(supabase && !cargando && user);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4" style={{ background: "rgba(15,23,42,.6)" }} onClick={cerrar}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center sm:items-center sm:p-4" style={{ background: "rgba(11,29,58,.7)" }} onClick={cerrar}>
       <div role="dialog" aria-modal="true" aria-label="Mi cuenta"
-        className="relative mx-auto flex w-full max-w-lg overflow-hidden rounded-t-3xl bg-white sm:rounded-3xl md:min-h-[min(680px,92vh)] md:max-w-4xl"
+        className="relative mx-auto flex w-full max-w-lg overflow-hidden rounded-t-[28px] border-marino bg-white sm:rounded-[28px] sm:border-[3px] md:min-h-[min(680px,92vh)] md:max-w-4xl"
         style={{ maxHeight: "92vh" }} onClick={(e) => e.stopPropagation()}>
-        <button className="absolute right-3 top-3 z-20 rounded-full bg-white p-2 text-slate-800 shadow focus:outline-none focus:ring-4 focus:ring-blue-300" aria-label="Cerrar" onClick={cerrar}><X size={20} /></button>
+        <button className="absolute right-3 top-3 z-20 grid h-10 w-10 place-items-center rounded-xl border-2 border-marino bg-white text-marino shadow-pk-sm focus:outline-none focus-visible:ring-4 focus-visible:ring-rosa-marca/45" aria-label="Cerrar" onClick={cerrar}><X size={20} /></button>
 
         <PanelMarca conSesion={conSesion} />
 
         <div className="min-w-0 flex-1 overflow-y-auto">
-          <div className="space-y-4 p-6 md:px-10 md:py-10">
+          <div className="space-y-4 p-5 sm:p-7 md:px-10 md:py-9">
             {/* Marca compacta en móvil (el panel izquierdo solo aparece en escritorio) */}
-            <p className="text-lg font-extrabold md:hidden" style={{ color: AZUL }}>Pochacca<span className="text-amber-500">Shop</span></p>
+            <p className="text-lg font-extrabold md:hidden" style={{ color: AZUL }}>Pochacca<span className="text-rosa-marca">Shop</span></p>
 
-            <div className="md:text-center">
-              <h3 className="pr-10 text-3xl font-extrabold md:pr-0 md:text-4xl" style={{ color: AZUL }}>{conSesion ? (nombre ? `Hola, ${nombre}` : "Mi cuenta") : "Mi cuenta"}</h3>
+            <div>
+              <h3 className="pr-10 text-3xl font-extrabold" style={{ color: AZUL }}>{conSesion ? (nombre ? `Hola, ${nombre}` : "Mi cuenta") : "Mi cuenta"}</h3>
               {!conSesion && <p className="mt-2 text-slate-600">Inicia sesión para continuar y disfrutar de beneficios exclusivos.</p>}
             </div>
 
             {!supabase ? (
               <Aviso>La tienda no está configurada. Inténtalo más tarde.</Aviso>
             ) : cargando ? (
-              <p className="flex items-center gap-2 py-6 text-sm text-slate-500"><Loader2 size={18} className="animate-spin" />Cargando…</p>
+              <p role="status" className="pk-cargando"><Loader2 size={18} className="animate-spin" />Cargando…</p>
             ) : user ? (
               // Solo se ve si algo pide iniciar sesión con una sesión ya abierta (p. ej. token vencido)
-              <div className="space-y-3 md:text-center">
+              <div className="space-y-4">
                 <p className="text-sm text-slate-600">Tienes una sesión abierta como <b>{user.email}</b>. Si expiró, ciérrala y vuelve a entrar.</p>
-                <button type="button" onClick={cerrarSesion} className={`${btn} inline-flex items-center gap-2`}>
+                <button type="button" onClick={cerrarSesion} className={btn}>
                   <LogOut size={18} />Cerrar sesión
                 </button>
               </div>

@@ -33,45 +33,47 @@ export default function ConfiguracionPage({ onVolver, onInicio, onEntrar, onCerr
   return (
     <main className="mx-auto min-h-[60vh] max-w-5xl px-4 py-6">
       <nav aria-label="Ruta de navegación" className="flex flex-wrap items-center gap-2 text-sm text-slate-500">
-        <a href="/" onClick={(e) => alClicEnlace(e, onInicio)} className="font-bold text-blue-800 hover:underline">Inicio</a>
+        <a href="/" onClick={(e) => alClicEnlace(e, onInicio)} className="pk-enlace">Inicio</a>
         <span aria-hidden="true">/</span>
         <span>Mi cuenta</span>
         <span aria-hidden="true">/</span>
         <span aria-current="page">Configuración</span>
       </nav>
 
-      <button type="button" onClick={onVolver} className="mt-3 flex items-center gap-2 text-sm font-bold text-blue-800 hover:underline">
+      <button type="button" onClick={onVolver} className="pk-accion -ml-3 mt-2 !text-sm">
         <ArrowLeft size={16} aria-hidden="true" />Volver a la tienda
       </button>
 
-      <h1 className="mt-4 text-3xl font-extrabold text-[#0B1D3A]">Configuración</h1>
+      <div className="pk-banda mt-3">
+        <h1 className="text-3xl font-extrabold sm:text-4xl">Configuración</h1>
+        {user && !eliminada && <p className="mt-1 break-all text-sm font-semibold text-celeste">{user.email}</p>}
+      </div>
 
       {eliminada ? (
-        <div role="status" className="mt-6 rounded-3xl border border-green-200 bg-green-50 p-8 text-center">
+        <div role="status" className="pk-tarjeta mt-6 p-8 text-center">
           <p className="font-bold text-green-800">Tu cuenta fue eliminada.</p>
-          <button type="button" onClick={onInicio} className="mt-4 rounded-xl bg-amber-400 px-5 py-3 font-bold text-slate-900 hover:bg-amber-300 focus:outline-none focus:ring-4 focus:ring-blue-300">
+          <button type="button" onClick={onInicio} className="pk-btn mt-4">
             Ir al inicio
           </button>
         </div>
       ) : !supabase ? (
-        <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">La tienda no está configurada. Inténtalo más tarde.</p>
+        <p role="alert" className="pk-aviso pk-mal mt-6">La tienda no está configurada. Inténtalo más tarde.</p>
       ) : cargando ? (
-        <p className="flex items-center gap-2 py-8 text-sm text-slate-500"><Loader2 size={18} className="animate-spin" />Cargando…</p>
+        <p role="status" className="pk-cargando mt-6"><Loader2 size={18} className="animate-spin" />Cargando…</p>
       ) : !user ? (
-        <div className="mt-6 rounded-3xl border border-slate-200 bg-white p-8 text-center">
+        <div className="pk-tarjeta mt-6 p-8 text-center">
           <p className="text-slate-600">Inicia sesión para ver la configuración de tu cuenta.</p>
-          <button type="button" onClick={onEntrar} className="mt-4 rounded-xl bg-amber-400 px-5 py-3 font-bold text-slate-900 hover:bg-amber-300 focus:outline-none focus:ring-4 focus:ring-blue-300">
+          <button type="button" onClick={onEntrar} className="pk-btn mt-4">
             Iniciar sesión
           </button>
         </div>
       ) : (
         <div key={user.id} className="mt-6 grid items-start gap-4 md:grid-cols-[15rem_minmax(0,1fr)] md:gap-6">
-          <aside className="rounded-3xl bg-[#0B1D3A] p-3">
-            <p className="truncate px-3 py-2 text-xs text-sky-300">{user.email}</p>
+          <aside className="rounded-[22px] bg-marino p-2.5 md:sticky md:top-44">
             <nav aria-label="Secciones de configuración" className="grid grid-cols-2 gap-1 md:grid-cols-1">
               {SECCIONES.map(([id, texto, Icono]) => (
                 <button key={id} type="button" onClick={() => setVista(id)} aria-current={vista === id ? "page" : undefined}
-                  className={`flex items-center gap-3 rounded-2xl px-3 py-3 text-left text-sm font-bold transition focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60 ${vista === id ? "bg-amber-400 text-[#0B1D3A]" : "text-white hover:bg-white/10"}`}>
+                  className={`flex min-h-12 items-center gap-2.5 rounded-2xl px-3 text-left text-sm font-bold leading-tight transition focus:outline-none focus-visible:ring-4 focus-visible:ring-rosa-marca/60 ${vista === id ? "bg-dorado text-marino" : "text-white hover:bg-white/10"}`}>
                   <Icono size={18} aria-hidden="true" className="shrink-0" />{texto}
                 </button>
               ))}
@@ -81,8 +83,8 @@ export default function ConfiguracionPage({ onVolver, onInicio, onEntrar, onCerr
             </button>
           </aside>
 
-          <section aria-labelledby="titulo-seccion" className="min-w-0 rounded-3xl border border-slate-200 bg-white p-5 sm:p-8">
-            <h2 id="titulo-seccion" className="mb-4 text-xl font-extrabold text-[#0B1D3A]">{titulo}</h2>
+          <section aria-labelledby="titulo-seccion" className="pk-tarjeta min-w-0 p-4 sm:p-8">
+            <h2 id="titulo-seccion" className="mb-5 border-b-2 border-celeste pb-3 text-2xl font-extrabold text-marino">{titulo}</h2>
             <div className="max-w-xl"><Contenido {...(vista === "privacidad" && { onEliminada: () => setEliminada(true) })} /></div>
           </section>
         </div>

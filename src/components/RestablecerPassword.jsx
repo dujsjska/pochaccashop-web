@@ -6,8 +6,8 @@ import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabase";
 import { RUTA_CONFIGURACION } from "../hooks/useRuta";
 
-const btn = "flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 py-3 font-bold text-slate-900 hover:bg-amber-300 focus:outline-none focus:ring-4 focus:ring-blue-300 disabled:bg-slate-200 disabled:text-slate-500";
-const campo = "mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-blue-600";
+const btn = "pk-btn w-full";
+const campo = "pk-campo mt-1";
 
 export default function RestablecerPassword() {
   const { cargando, recuperando, verificandoEnlace, enlaceInvalido, restablecerPassword, cerrarSesion } = useAuth();
@@ -37,15 +37,15 @@ export default function RestablecerPassword() {
 
   let contenido;
   if (listo) {
-    contenido = <p role="status" className="rounded-xl bg-green-50 px-3 py-3 text-sm text-green-800">Contraseña actualizada. Te llevamos a tu cuenta…</p>;
+    contenido = <p role="status" className="pk-aviso pk-ok">Contraseña actualizada. Te llevamos a tu cuenta…</p>;
   } else if (!supabase) {
-    contenido = <p role="alert" className="rounded-xl bg-rose-50 px-3 py-3 text-sm text-red-700">La tienda no está configurada. Inténtalo más tarde.</p>;
+    contenido = <p role="alert" className="pk-aviso pk-mal">La tienda no está configurada. Inténtalo más tarde.</p>;
   } else if (cargando || (verificandoEnlace && !recuperando)) {
-    contenido = <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 size={18} className="animate-spin" />Verificando tu enlace…</p>;
+    contenido = <p role="status" className="pk-cargando"><Loader2 size={18} className="animate-spin" />Verificando tu enlace…</p>;
   } else if (enlaceInvalido || !recuperando) {
     contenido = (
       <div className="space-y-3">
-        <p role="alert" className="rounded-xl bg-rose-50 px-3 py-3 text-sm text-red-700">
+        <p role="alert" className="pk-aviso pk-mal">
           El enlace no es válido o ya expiró. Solicita uno nuevo desde “¿Olvidaste tu contraseña?” al iniciar sesión.
         </p>
         <a href="/" className={btn}>Ir al inicio</a>
@@ -53,26 +53,26 @@ export default function RestablecerPassword() {
     );
   } else {
     contenido = (
-      <form onSubmit={enviar} className="space-y-3" noValidate>
+      <form onSubmit={enviar} className="space-y-4" noValidate>
         {[["nueva", "Nueva contraseña (mínimo 8 caracteres)"], ["repetir", "Confirmar nueva contraseña"]].map(([k, t]) => (
-          <label key={k} className="block text-sm font-semibold">{t}
+          <label key={k} className="pk-etiqueta">{t}
             <input type="password" autoComplete="new-password" className={campo} value={f[k]} onChange={(e) => { setF({ ...f, [k]: e.target.value }); setError(""); }} />
           </label>
         ))}
-        {error && <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+        {error && <p role="alert" className="pk-aviso pk-mal">{error}</p>}
         <button type="submit" disabled={guardando} className={btn}>
           {guardando && <Loader2 size={18} className="animate-spin" />}Guardar contraseña
         </button>
-        <button type="button" onClick={cancelar} disabled={guardando} className="block w-full text-sm font-bold text-blue-800 hover:underline">Cancelar</button>
+        <button type="button" onClick={cancelar} disabled={guardando} className="pk-enlace block w-full">Cancelar</button>
       </form>
     );
   }
 
   return (
-    <main className="flex min-h-screen items-center justify-center p-4 text-slate-900" style={{ background: "#F8FAFC", fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif" }}>
-      <div className="w-full max-w-md rounded-3xl border border-slate-200 bg-white p-6 sm:p-8">
-        <a href="/" className="text-lg font-extrabold text-[#0B1D3A]">Pochacca<span className="text-amber-500">Shop</span></a>
-        <h1 className="mb-4 mt-3 text-2xl font-extrabold text-[#0B1D3A]">Restablecer contraseña</h1>
+    <main className="flex min-h-screen items-center justify-center p-4 text-slate-900" style={{ background: "#F5F7FC", fontFamily: "'Plus Jakarta Sans', system-ui, sans-serif" }}>
+      <div className="pk-tarjeta w-full max-w-md p-6 shadow-pk-rosa sm:p-8">
+        <a href="/" className="pocha-marca text-xl font-extrabold text-marino">Pochacca<span className="text-rosa-marca">Shop</span></a>
+        <h1 className="mb-5 mt-3 text-3xl font-extrabold leading-tight text-marino">Restablecer contraseña</h1>
         {contenido}
       </div>
     </main>

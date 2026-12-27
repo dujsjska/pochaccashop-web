@@ -4,10 +4,10 @@ import { useEffect, useRef, useState } from "react";
 import { CreditCard, Loader2, Trash2 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 
-const btn = "flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 py-3 font-bold text-slate-900 hover:bg-amber-300 focus:outline-none focus:ring-4 focus:ring-blue-300 disabled:bg-slate-200 disabled:text-slate-500";
-const campo = "mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-blue-600";
-const caja = "rounded-xl border border-sky-200 bg-sky-50 px-3 py-3 text-sm text-slate-700";
-const Mensaje = ({ m }) => m ? <p role="status" className={`rounded-xl px-3 py-2 text-sm ${m.ok ? "bg-green-50 text-green-800" : "bg-rose-50 text-red-700"}`}>{m.texto}</p> : null;
+const btn = "pk-btn w-full";
+const campo = "pk-campo mt-1";
+const caja = "pk-vacio";
+const Mensaje = ({ m }) => m ? <p role="status" className={`pk-aviso ${m.ok ? "pk-ok" : "pk-mal"}`}>{m.texto}</p> : null;
 const Girando = () => <Loader2 size={18} className="animate-spin" aria-label="Cargando" />;
 
 export function Seguridad() {
@@ -38,9 +38,9 @@ export function Seguridad() {
   };
 
   return (
-    <form onSubmit={enviar} className="space-y-3" noValidate>
+    <form onSubmit={enviar} className="space-y-4" noValidate>
       {[["actual", "Contraseña actual"], ["nueva", "Nueva contraseña (mínimo 8 caracteres)"], ["repetir", "Confirmar nueva contraseña"]].map(([k, t]) => (
-        <label key={k} className="block text-sm font-semibold">{t}
+        <label key={k} className="pk-etiqueta">{t}
           <input type="password" className={campo} autoComplete={k === "actual" ? "current-password" : "new-password"} value={f[k]} onChange={(e) => { setF({ ...f, [k]: e.target.value }); setM(null); }} />
         </label>
       ))}
@@ -99,15 +99,15 @@ function NuevaTarjeta({ api, alGuardar }) {
     catch (err) { setM({ texto: err.message }); setOcupado(false); }
   };
 
-  const hueco = "h-11 rounded-xl border border-slate-300 px-3";
+  const hueco = "h-12 rounded-xl border-2 border-[#C5D6F2] px-3 py-1 focus-within:border-marino";
   return (
-    <form onSubmit={enviar} className="space-y-3 rounded-2xl border border-rose-200 bg-rose-50/40 p-4" noValidate>
+    <form onSubmit={enviar} className="pk-tarjeta space-y-3 p-4" noValidate>
       <div id="mp-numero" className={`${hueco} bg-white`} />
       <div className="grid grid-cols-2 gap-3">
         <div id="mp-vence" className={`${hueco} bg-white`} />
         <div id="mp-cvv" className={`${hueco} bg-white`} />
       </div>
-      <label className="block text-sm font-semibold">Nombre del titular
+      <label className="pk-etiqueta">Nombre del titular
         <input className={campo} autoComplete="cc-name" value={titular} onChange={(e) => setTitular(e.target.value)} />
       </label>
       <Mensaje m={m} />
@@ -140,21 +140,21 @@ export function Tarjetas() {
     setBorrando(false); setConfirmar(null);
   };
 
-  if (!lista) return <p className="flex justify-center py-6"><Girando /></p>;
+  if (!lista) return <p className="pk-cargando"><Girando /></p>;
   return (
     <div className="space-y-3">
       {!lista.length && !m && <p className={caja}>Aún no tienes tarjetas guardadas.</p>}
       {lista.map((t) => (
-        <div key={t.id} className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 p-3 text-sm">
-          <CreditCard className="text-blue-900" />
-          <p className="min-w-0 flex-1 font-bold">{t.marca} •••• {t.ultimos4}<span className="block font-normal text-slate-500">Vence {t.vence}</span></p>
+        <div key={t.id} className="pk-bloque flex flex-wrap items-center gap-3 p-3 text-sm">
+          <span aria-hidden="true" className="grid h-11 w-11 shrink-0 place-items-center rounded-xl border-2 border-marino bg-celeste text-marino"><CreditCard size={20} /></span>
+          <p className="min-w-0 flex-1 font-extrabold text-marino">{t.marca} •••• {t.ultimos4}<span className="block font-normal text-slate-500">Vence {t.vence}</span></p>
           {confirmar === t.id ? (
             <span className="flex gap-3 font-bold">
-              <button type="button" disabled={borrando} onClick={() => eliminar(t.id)} className="text-red-700 underline">Sí, eliminar</button>
-              <button type="button" disabled={borrando} onClick={() => setConfirmar(null)} className="underline">Cancelar</button>
+              <button type="button" disabled={borrando} onClick={() => eliminar(t.id)} className="pk-accion !text-sm !text-red-700">Sí, eliminar</button>
+              <button type="button" disabled={borrando} onClick={() => setConfirmar(null)} className="pk-accion !text-sm">Cancelar</button>
             </span>
           ) : (
-            <button type="button" onClick={() => setConfirmar(t.id)} className="flex items-center gap-1 font-bold text-red-700"><Trash2 size={16} />Eliminar</button>
+            <button type="button" onClick={() => setConfirmar(t.id)} className="pk-accion !text-sm !text-red-700"><Trash2 size={16} />Eliminar</button>
           )}
         </div>
       ))}

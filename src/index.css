@@ -79,3 +79,45 @@ body { background-color: var(--color-fondo) }
 /* Barra de píldoras: sin barra de desplazamiento gris (se usan flechas y deslizar) */
 .sin-barra { scrollbar-width: none; -ms-overflow-style: none }
 .sin-barra::-webkit-scrollbar { display: none }
+
+/* ---------- Compra y cuenta ----------
+   Clases `pk-*`: solo las usan carrito, checkout, acceso y cuenta.
+   En `components` para que una utilidad de Tailwind pueda ajustarlas. */
+@layer components {
+  .pk-tarjeta { @apply rounded-[22px] border-2 border-marino bg-white; }
+  .pk-bloque { @apply rounded-2xl border-2 border-celeste bg-white; }
+
+  /* Cabecera de página: bloque marino con la costura de la marca */
+  .pk-banda { @apply relative overflow-hidden rounded-[26px] bg-marino px-5 py-6 text-white shadow-pk-rosa sm:px-8; outline: 2px dashed rgb(249 168 212 / .75); outline-offset: -9px; }
+
+  .pk-btn, .pk-btn-sec, .pk-btn-peligro {
+    @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-2xl border-2 border-marino px-5 py-2.5 text-center text-sm font-extrabold leading-tight text-marino transition focus:outline-none focus-visible:ring-4 focus-visible:ring-rosa-marca/45 disabled:cursor-not-allowed;
+  }
+  .pk-btn { @apply bg-dorado shadow-pk-sm enabled:hover:-translate-y-0.5 enabled:hover:shadow-[4px_5px_0_#0B1D3A] enabled:active:translate-y-0.5 enabled:active:shadow-none disabled:border-slate-300 disabled:bg-slate-200 disabled:text-slate-500 disabled:shadow-none; }
+  a.pk-btn { @apply hover:-translate-y-0.5; }
+  .pk-btn-sec { @apply bg-white enabled:hover:bg-celeste disabled:opacity-50; }
+  a.pk-btn-sec { @apply hover:bg-celeste; }
+  .pk-btn-peligro { @apply border-red-700 bg-white text-red-700 enabled:hover:bg-red-50 disabled:opacity-50; }
+
+  /* Acciones de texto (eliminar, guardar, compartir, volver…) */
+  .pk-accion { @apply inline-flex min-h-9 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-bold text-marino transition hover:bg-celeste focus:outline-none focus-visible:ring-4 focus-visible:ring-rosa-marca/45 disabled:cursor-not-allowed disabled:opacity-40; }
+  .pk-enlace { @apply rounded text-sm font-bold text-marino underline decoration-rosa-marca decoration-2 underline-offset-4 hover:text-pink-700 focus:outline-none focus-visible:ring-4 focus-visible:ring-rosa-marca/45 disabled:opacity-50; }
+
+  .pk-campo {
+    @apply min-h-12 w-full rounded-xl border-2 border-[#C5D6F2] bg-white px-3.5 py-2.5 text-base font-medium text-marino transition placeholder:font-normal placeholder:text-slate-500 hover:border-[#9DB6E3] focus:border-marino focus:outline-none focus:ring-4 focus:ring-rosa-marca/20 disabled:cursor-not-allowed disabled:bg-fondo disabled:text-slate-500 aria-[invalid=true]:border-red-500 aria-[invalid=true]:bg-red-50;
+  }
+  textarea.pk-campo { @apply min-h-24; }
+  .pk-etiqueta { @apply block text-sm font-bold text-marino; }
+  .pk-error-campo { @apply mt-1 text-xs font-semibold text-red-700; }
+
+  .pk-aviso { @apply rounded-xl border-2 border-l-8 px-3.5 py-2.5 text-sm font-semibold; }
+  .pk-ok { @apply border-green-600 bg-green-50 text-green-900; }
+  .pk-mal { @apply border-red-600 bg-red-50 text-red-800; }
+  .pk-ojo { @apply border-amber-500 bg-amber-50 text-amber-900; }
+  .pk-info { @apply border-marino bg-celeste text-marino; }
+
+  .pk-cargando { @apply flex items-center justify-center gap-2.5 rounded-2xl border-2 border-dashed border-[#C5D6F2] px-4 py-8 text-sm font-semibold text-marino; }
+  .pk-vacio { @apply rounded-2xl border-2 border-dashed border-[#C5D6F2] bg-fondo px-4 py-6 text-center text-sm text-slate-600; }
+  .pk-chip { @apply inline-flex items-center gap-1 rounded-full border-2 border-marino px-2.5 py-0.5 text-xs font-extrabold text-marino; }
+  .pk-titulo { @apply text-lg font-extrabold leading-tight text-marino; }
+}

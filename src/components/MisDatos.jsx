@@ -5,12 +5,12 @@ import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabase";
 import { ESTADOS_MX, DIRECCION_VACIA, MAX_DIRECCION, leerDireccion, armarDireccion, validarEnvio, buscarCP } from "../lib/direccion";
 
-const btn = "flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 py-3 font-bold text-slate-900 transition hover:bg-amber-300 focus:outline-none focus:ring-4 focus:ring-blue-300 disabled:bg-slate-200 disabled:text-slate-500 disabled:cursor-not-allowed";
-const campo = "mt-1 w-full rounded-xl border bg-white px-3 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-blue-600";
+const btn = "pk-btn w-full";
+const campo = "pk-campo mt-1";
 
 const COLUMNAS = "id, nombre, telefono, cp, estado, municipio, colonia, calle, exterior, interior, referencias, predeterminada";
 const OTRA = "__otra";
-const accion = "inline-flex items-center gap-1 rounded-lg px-2 py-1 text-sm font-semibold text-[#0B1D3A] hover:bg-amber-100 focus:outline-none focus:ring-2 focus:ring-blue-600 disabled:opacity-50";
+const accion = "pk-accion !text-sm";
 
 // [clave, etiqueta, atributos, ancho completo]
 const CAMPOS = [
@@ -29,9 +29,9 @@ const CAMPOS = [
 function Campo({ etiqueta, error, ancho, id, children }) {
   return (
     <div className={ancho ? "sm:col-span-2" : ""}>
-      <label htmlFor={id} className="block text-sm font-semibold">{etiqueta}</label>
+      <label htmlFor={id} className="pk-etiqueta">{etiqueta}</label>
       {children}
-      {error && <p id={`${id}-error`} className="mt-1 text-xs text-red-700">{error}</p>}
+      {error && <p id={`${id}-error`} className="pk-error-campo">{error}</p>}
     </div>
   );
 }
@@ -100,8 +100,8 @@ function FormDireccion({ inicial, guardando, onGuardar, onCancelar }) {
   const manual = otra || Boolean(d.colonia && !cp.colonias.includes(d.colonia));
 
   return (
-    <form onSubmit={enviar} noValidate className="space-y-3 rounded-2xl border border-blue-200 bg-blue-50/50 p-4">
-      <h3 className="font-extrabold text-[#0B1D3A]">{d.id ? "Editar dirección" : "Nueva dirección de envío"}</h3>
+    <form onSubmit={enviar} noValidate className="pk-tarjeta space-y-4 p-4">
+      <h3 className="pk-titulo">{d.id ? "Editar dirección" : "Nueva dirección de envío"}</h3>
       <div className="grid gap-3 sm:grid-cols-2">
         {CAMPOS.map(([k, etiqueta, attrs, ancho]) => {
           const id = `dir-${k}`;
@@ -109,7 +109,7 @@ function FormDireccion({ inicial, guardando, onGuardar, onCancelar }) {
             ...attrs, id, value: d[k], onChange: cambiar(k),
             "aria-invalid": Boolean(errores[k]),
             "aria-describedby": errores[k] ? `${id}-error` : undefined,
-            className: `${campo} ${errores[k] ? "border-red-400" : "border-slate-300"}`,
+            className: campo,
           };
           let control = <input {...props} />;
           if (k === "estado") {
@@ -128,7 +128,7 @@ function FormDireccion({ inicial, guardando, onGuardar, onCancelar }) {
                   {cp.colonias.map((x) => <option key={x}>{x}</option>)}
                   <option value={OTRA}>Otra (escribirla)</option>
                 </select>
-                {manual && <input className={`${campo} border-slate-300`} aria-label="Nombre de tu colonia" placeholder="Escribe tu colonia" maxLength={50} value={d.colonia} onChange={(e) => poner("colonia", e.target.value)} />}
+                {manual && <input className={campo} aria-label="Nombre de tu colonia" placeholder="Escribe tu colonia" maxLength={50} value={d.colonia} onChange={(e) => poner("colonia", e.target.value)} />}
               </>
             );
           }
@@ -145,7 +145,7 @@ function FormDireccion({ inicial, guardando, onGuardar, onCancelar }) {
           );
         })}
       </div>
-      {aviso && <p role="alert" className="text-sm text-red-700">{aviso}</p>}
+      {aviso && <p role="alert" className="pk-aviso pk-mal">{aviso}</p>}
       <button type="submit" disabled={guardando} className={btn}>
         {guardando && <Loader2 size={18} className="animate-spin" />}Guardar dirección
       </button>
@@ -207,14 +207,14 @@ function Libreta({ user, perfil, actualizarPerfil }) {
   const respaldo = lista?.length === 0 ? (perfil.direccion ?? "").trim() : "";
 
   return (
-    <section className="space-y-3 border-t border-slate-200 pt-4" aria-labelledby="libreta">
-      <h2 id="libreta" className="font-extrabold text-[#0B1D3A]">Mis direcciones de envío</h2>
-      {lista === null && !error && <p className="flex items-center gap-2 text-sm text-slate-500"><Loader2 size={16} className="animate-spin" />Cargando direcciones…</p>}
+    <section className="space-y-3 border-t-2 border-dashed border-[#C5D6F2] pt-6" aria-labelledby="libreta">
+      <h2 id="libreta" className="pk-titulo">Mis direcciones de envío</h2>
+      {lista === null && !error && <p role="status" className="pk-cargando !py-5"><Loader2 size={16} className="animate-spin" />Cargando direcciones…</p>}
 
       {respaldo && !editando && (
-        <div className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-sm">
-          <label className="block font-semibold text-[#0B1D3A]">Tu dirección guardada
-            <textarea rows={4} maxLength={MAX_DIRECCION} className={`${campo} border-amber-300`} value={texto} onChange={(e) => setTexto(e.target.value)} />
+        <div className="rounded-2xl border-2 border-dashed border-amber-500 bg-amber-50 p-3 text-sm">
+          <label className="pk-etiqueta">Tu dirección guardada
+            <textarea rows={4} maxLength={MAX_DIRECCION} className={campo} value={texto} onChange={(e) => setTexto(e.target.value)} />
           </label>
           <div className="mt-1 flex flex-wrap gap-2">
             <button type="button" className={accion} disabled={ocupado || texto.trim() === respaldo}
@@ -224,13 +224,13 @@ function Libreta({ user, perfil, actualizarPerfil }) {
         </div>
       )}
 
-      {lista?.length === 0 && !respaldo && !editando && <p className="text-sm text-slate-600">Aún no tienes direcciones. Agrega una para tus envíos.</p>}
+      {lista?.length === 0 && !respaldo && !editando && <p className="pk-vacio">Aún no tienes direcciones. Agrega una para tus envíos.</p>}
 
       <ul className="space-y-3">
         {lista?.map((x) => (
-          <li key={x.id} className={`rounded-2xl border bg-white p-4 text-sm ${x.predeterminada ? "border-amber-400 ring-2 ring-amber-200" : "border-pink-200"}`}>
-            {x.predeterminada && <span className="mb-2 inline-flex items-center gap-1 rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-[#0B1D3A]"><MapPin size={13} />Dirección predeterminada</span>}
-            <p className="break-words font-bold text-[#0B1D3A]">{x.nombre}</p>
+          <li key={x.id} className={`rounded-2xl border-2 bg-white p-4 text-sm ${x.predeterminada ? "border-marino shadow-pk-sm" : "border-celeste"}`}>
+            {x.predeterminada && <span className="pk-chip mb-2 bg-dorado"><MapPin size={13} />Dirección predeterminada</span>}
+            <p className="break-words font-extrabold text-marino">{x.nombre}</p>
             <div className="break-words text-slate-700">
               <p>{x.calle} {x.exterior}{x.interior && `, int. ${x.interior}`}</p>
               <p>Col. {x.colonia}, C.P. {x.cp}</p>
@@ -238,7 +238,7 @@ function Libreta({ user, perfil, actualizarPerfil }) {
               <p>Tel. {x.telefono}</p>
               {x.referencias && <p className="text-slate-500">Referencias: {x.referencias}</p>}
             </div>
-            <div className="mt-2 flex flex-wrap gap-1">
+            <div className="mt-3 flex flex-wrap gap-1 border-t-2 border-celeste pt-2">
               {!x.predeterminada && <button type="button" className={accion} disabled={ocupado} onClick={() => mutar(() => tabla().update({ predeterminada: true }).eq("id", x.id), "Predeterminada actualizada.")}><MapPin size={15} />Marcar predeterminada</button>}
               <button type="button" className={accion} disabled={ocupado} onClick={() => { setOk(""); setEditando(x); }}><Pencil size={15} />Editar</button>
               {porBorrar === x.id ? (
@@ -252,8 +252,8 @@ function Libreta({ user, perfil, actualizarPerfil }) {
         ))}
       </ul>
 
-      {ok && <p role="status" className="rounded-xl border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">{ok}</p>}
-      {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      {ok && <p role="status" className="pk-aviso pk-ok">{ok}</p>}
+      {error && <p role="alert" className="pk-aviso pk-mal">{error}</p>}
 
       {editando ? (
         <FormDireccion key={editando.id ?? "nueva"} inicial={editando} guardando={ocupado} onGuardar={guardar} onCancelar={() => setEditando(null)} />
@@ -294,23 +294,23 @@ export default function MisDatos() {
     setOk("Datos guardados.");
   };
 
-  if (!perfil || !user) return <p className="flex items-center gap-2 py-6 text-sm text-slate-500"><Loader2 size={18} className="animate-spin" />Cargando…</p>;
+  if (!perfil || !user) return <p role="status" className="pk-cargando"><Loader2 size={18} className="animate-spin" />Cargando…</p>;
 
   return (
     <div className="space-y-6">
-    <form onSubmit={guardar} className="space-y-3" noValidate>
-      <label className="block text-sm font-semibold">Correo
-        <input className={`${campo} border-slate-300 !bg-slate-50 text-slate-500`} value={user?.email ?? ""} readOnly />
+    <form onSubmit={guardar} className="space-y-4" noValidate>
+      <label className="pk-etiqueta">Correo
+        <input className={`${campo} !border-dashed !bg-fondo !text-slate-600`} value={user?.email ?? ""} readOnly />
       </label>
-      <label className="block text-sm font-semibold">Nombre completo
-        <input className={`${campo} border-slate-300`} autoComplete="name" value={f.nombre} onChange={(e) => { setF({ ...f, nombre: e.target.value }); limpiarAvisos(); }} />
+      <label className="pk-etiqueta">Nombre completo
+        <input className={campo} autoComplete="name" value={f.nombre} onChange={(e) => { setF({ ...f, nombre: e.target.value }); limpiarAvisos(); }} />
       </label>
-      <label className="block text-sm font-semibold">Teléfono (10 dígitos)
-        <input className={`${campo} border-slate-300`} inputMode="numeric" autoComplete="tel-national" value={f.telefono} onChange={(e) => { setF({ ...f, telefono: e.target.value.replace(/\D/g, "").slice(0, 10) }); limpiarAvisos(); }} />
+      <label className="pk-etiqueta">Teléfono (10 dígitos)
+        <input className={campo} inputMode="numeric" autoComplete="tel-national" value={f.telefono} onChange={(e) => { setF({ ...f, telefono: e.target.value.replace(/\D/g, "").slice(0, 10) }); limpiarAvisos(); }} />
       </label>
 
-      {ok && <p role="status" className="rounded-xl border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-800">{ok}</p>}
-      {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+      {ok && <p role="status" className="pk-aviso pk-ok">{ok}</p>}
+      {error && <p role="alert" className="pk-aviso pk-mal">{error}</p>}
       <button type="submit" disabled={guardando} className={btn}>
         {guardando && <Loader2 size={18} className="animate-spin" />}Guardar cambios
       </button>

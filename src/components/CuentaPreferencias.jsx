@@ -9,14 +9,14 @@ const OFERTAS_POR_DEFECTO = false;
 
 function Interruptor({ titulo, detalle, activo, deshabilitado, onCambiar }) {
   return (
-    <div className="flex items-start gap-4 rounded-2xl border border-slate-200 p-4">
+    <div className="pk-bloque flex items-start gap-4 p-4">
       <div className="min-w-0 flex-1">
-        <p className="text-sm font-bold text-[#0B1D3A]">{titulo}</p>
-        <p className="mt-1 text-sm text-slate-500">{detalle}</p>
+        <p className="text-sm font-extrabold text-marino">{titulo}</p>
+        <p className="mt-1 text-sm text-slate-600">{detalle}</p>
       </div>
       <button type="button" role="switch" aria-checked={activo} aria-label={titulo} disabled={deshabilitado} onClick={() => onCambiar(!activo)}
-        className={`relative h-7 w-12 shrink-0 rounded-full transition focus:outline-none focus-visible:ring-4 focus-visible:ring-blue-300 disabled:cursor-not-allowed disabled:opacity-60 ${activo ? "bg-amber-400" : "bg-slate-300"}`}>
-        <span className={`absolute left-1 top-1 h-5 w-5 rounded-full bg-white shadow transition-transform ${activo ? "translate-x-5" : ""}`} />
+        className={`relative h-8 w-14 shrink-0 rounded-full border-2 border-marino transition focus:outline-none focus-visible:ring-4 focus-visible:ring-rosa-marca/45 disabled:cursor-not-allowed disabled:opacity-60 ${activo ? "bg-rosa-marca" : "bg-slate-200"}`}>
+        <span className={`absolute left-[3px] top-[3px] h-[22px] w-[22px] rounded-full border-2 border-marino bg-white transition-transform ${activo ? "translate-x-6" : ""}`} />
       </button>
     </div>
   );
@@ -55,12 +55,12 @@ export default function Preferencias() {
   if (fallo) {
     return (
       <div className="space-y-3">
-        <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-red-700">No pudimos cargar tus preferencias.</p>
-        <button type="button" onClick={() => setIntento((i) => i + 1)} className="rounded-xl bg-amber-400 px-5 py-3 font-bold text-slate-900 hover:bg-amber-300">Reintentar</button>
+        <p role="alert" className="pk-aviso pk-mal">No pudimos cargar tus preferencias.</p>
+        <button type="button" onClick={() => setIntento((i) => i + 1)} className="pk-btn">Reintentar</button>
       </div>
     );
   }
-  if (ofertas === null) return <p className="flex justify-center py-6"><Loader2 size={18} className="animate-spin" aria-label="Cargando" /></p>;
+  if (ofertas === null) return <p className="pk-cargando"><Loader2 size={18} className="animate-spin" aria-label="Cargando" /></p>;
 
   return (
     <div className="space-y-3">
@@ -68,7 +68,7 @@ export default function Preferencias() {
         activo={ofertas} deshabilitado={guardando} onCambiar={guardar} />
       <Interruptor titulo="Estado de mis pedidos" detalle="Confirmaciones y avisos de tus compras. Siempre activo porque son parte del servicio."
         activo deshabilitado />
-      {m && <p role="status" className={`rounded-xl px-3 py-2 text-sm ${m.ok ? "bg-green-50 text-green-800" : "bg-rose-50 text-red-700"}`}>{m.texto}</p>}
+      {m && <p role="status" className={`pk-aviso ${m.ok ? "pk-ok" : "pk-mal"}`}>{m.texto}</p>}
     </div>
   );
 }

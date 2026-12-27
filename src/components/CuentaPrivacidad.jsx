@@ -4,7 +4,7 @@ import { Loader2, Trash2 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { supabase } from "../lib/supabase";
 
-const campo = "mt-1 w-full rounded-xl border border-slate-300 px-3 py-2 font-normal focus:outline-none focus:ring-2 focus:ring-blue-600";
+const campo = "pk-campo mt-1";
 
 function ModalEliminar({ cerrar, onEliminada }) {
   const { user, getToken } = useAuth();
@@ -46,31 +46,31 @@ function ModalEliminar({ cerrar, onEliminada }) {
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-900/60 sm:items-center sm:p-4" onClick={() => !borrando && cerrar()}>
+    <div className="fixed inset-0 z-50 flex items-end justify-center bg-marino/70 sm:items-center sm:p-4" onClick={() => !borrando && cerrar()}>
       <div role="dialog" aria-modal="true" aria-labelledby="titulo-eliminar" onClick={(e) => e.stopPropagation()}
-        className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-3xl bg-white p-6 sm:rounded-3xl">
-        <h3 id="titulo-eliminar" className="text-xl font-extrabold text-[#0B1D3A]">¿Eliminar tu cuenta?</h3>
-        <p className="mt-2 text-sm text-slate-600">Esta acción no se puede deshacer. Perderás el acceso a tu historial; anota los folios de los pedidos que sigan en curso.</p>
+        className="max-h-[92vh] w-full max-w-md overflow-y-auto rounded-t-[28px] border-marino bg-white p-6 sm:rounded-[28px] sm:border-[3px]">
+        <h3 id="titulo-eliminar" className="text-2xl font-extrabold text-marino">¿Eliminar tu cuenta?</h3>
+        <p className="pk-aviso pk-mal mt-3">Esta acción no se puede deshacer. Perderás el acceso a tu historial; anota los folios de los pedidos que sigan en curso.</p>
         <form onSubmit={enviar} className="mt-4 space-y-3" noValidate>
-          <label className="block text-sm font-semibold">Escribe ELIMINAR
+          <label className="pk-etiqueta">Escribe ELIMINAR
             <input className={campo} autoComplete="off" autoCapitalize="characters" autoFocus value={texto} onChange={(e) => { setTexto(e.target.value); setError(""); }} />
           </label>
           {conPassword ? (
-            <label className="block text-sm font-semibold">Contraseña actual
+            <label className="pk-etiqueta">Contraseña actual
               <input type="password" className={campo} autoComplete="current-password" value={password} onChange={(e) => { setPassword(e.target.value); setError(""); }} />
             </label>
           ) : (
             <label className="flex items-start gap-2 text-sm">
-              <input type="checkbox" className="mt-1" checked={acepto} onChange={(e) => setAcepto(e.target.checked)} />
+              <input type="checkbox" className="mt-0.5 h-5 w-5 shrink-0 accent-marino" checked={acepto} onChange={(e) => setAcepto(e.target.checked)} />
               Confirmo que quiero eliminar la cuenta de {user.email}, a la que entro con Google.
             </label>
           )}
-          {error && <p role="alert" className="rounded-xl bg-rose-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+          {error && <p role="alert" className="pk-aviso pk-mal">{error}</p>}
           <button type="submit" disabled={!listo || borrando}
-            className="flex w-full items-center justify-center gap-2 rounded-xl bg-red-600 px-5 py-3 font-bold text-white hover:bg-red-700 focus:outline-none focus:ring-4 focus:ring-red-300 disabled:bg-slate-200 disabled:text-slate-500">
+            className="pk-btn-peligro w-full !bg-red-700 !text-white disabled:!border-slate-300 disabled:!bg-slate-200 disabled:!text-slate-500 disabled:!opacity-100">
             {borrando && <Loader2 size={18} className="animate-spin" />}Eliminar mi cuenta
           </button>
-          <button type="button" onClick={cerrar} disabled={borrando} className="block w-full text-sm font-bold text-blue-800 hover:underline">Cancelar</button>
+          <button type="button" onClick={cerrar} disabled={borrando} className="pk-enlace block w-full">Cancelar</button>
         </form>
       </div>
     </div>
@@ -81,11 +81,11 @@ export default function Privacidad({ onEliminada }) {
   const [abierto, setAbierto] = useState(false);
   return (
     <div className="space-y-4">
-      <div className="rounded-2xl border border-rose-200 bg-rose-50/40 p-4 text-sm text-slate-700">
-        <p className="font-bold text-[#0B1D3A]">Eliminar mi cuenta</p>
+      <div className="rounded-2xl border-2 border-red-200 bg-red-50/50 p-4 text-sm text-slate-700">
+        <p className="pk-titulo">Eliminar mi cuenta</p>
         <p className="mt-2">Se borran tu perfil, direcciones, tarjetas guardadas, preferencias y reseñas.</p>
         <p className="mt-2">Tus pedidos se conservan por motivos contables, desvinculados de tu cuenta. Incluyen el nombre, teléfono y dirección de envío que usaste en cada compra.</p>
-        <button type="button" onClick={() => setAbierto(true)} className="mt-4 flex items-center gap-2 rounded-xl border border-red-300 bg-white px-4 py-2 font-bold text-red-700 hover:bg-red-50 focus:outline-none focus:ring-4 focus:ring-red-200">
+        <button type="button" onClick={() => setAbierto(true)} className="pk-btn-peligro mt-4">
           <Trash2 size={16} aria-hidden="true" />Eliminar mi cuenta
         </button>
       </div>
