@@ -83,7 +83,7 @@ function FiltroCategorias({ categorias, activa, elegir }) {
 
 // Estados de error y sin resultados: tarjeta con la mascota
 const vacio = "rounded-[30px] border-[2.5px] border-marino bg-white px-4 py-10 text-center text-marino shadow-pk";
-const mascota = <img src="/pochacco-login.webp" alt="" loading="lazy" className="mx-auto mb-3 h-40 w-40 object-contain" />;
+const mascota = <img src="/mascota-saludando.webp" alt="" loading="lazy" className="mx-auto mb-3 h-40 w-40 object-contain" />;
 
 const POR_PAGINA = 12; // 3 filas de 4 columnas en escritorio
 

@@ -15,7 +15,7 @@ export default function SeccionesInfo({ oculto, contactoRef }) {
           <div className="relative flex items-center justify-center border-t-[3px] border-marino bg-white p-4 md:border-l-[3px] md:border-t-0">
             <Destello size={24} color="#FFD43B" className="pocha-brillo absolute left-6 top-6" />
             <Corazon size={26} color="#EC4899" className="absolute right-7 top-10 rotate-12" />
-            <img src="/pochacco-login.webp" alt="" loading="lazy" width="600" height="600" className="h-56 w-56 object-contain" />
+            <img src="/mascota-saludando.webp" alt="" loading="lazy" width="600" height="600" className="h-56 w-56 object-contain" />
           </div>
         </div>
       </section>

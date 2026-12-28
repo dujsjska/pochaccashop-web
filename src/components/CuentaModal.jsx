@@ -327,20 +327,6 @@ export function MisPedidos() {
 export { default as MisDatos } from "./MisDatos";
 
 // ---------- Panel izquierdo decorativo (solo escritorio) ----------
-// Ícono minimalista de Pochacco en contorno blanco (junto al logo)
-function LogoPochacco({ className = "" }) {
-  return (
-    <svg viewBox="0 0 48 40" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className={className} aria-hidden="true">
-      <path d="M12 12C6 11 2 15 3 21c1 4 5 5 8 3" />
-      <path d="M36 12c6-1 10 3 9 9-1 4-5 5-8 3" />
-      <path d="M12 16c0-6 5-10 12-10s12 4 12 10v8c0 7-5 11-12 11S12 31 12 24z" />
-      <circle cx="19" cy="22" r="1.4" fill="currentColor" />
-      <circle cx="29" cy="22" r="1.4" fill="currentColor" />
-      <path d="M22.5 26.5h3" />
-    </svg>
-  );
-}
-
 function PanelMarca({ conSesion }) {
   const [imgOk, setImgOk] = useState(true);
   return (
@@ -350,7 +336,9 @@ function PanelMarca({ conSesion }) {
       {/* Encabezado */}
       <div className="relative z-30 px-9 pt-10">
         <p className="pocha-marca flex items-center gap-3 text-2xl font-extrabold">
-          <LogoPochacco className="h-9 w-auto" />
+          <span className="grid h-12 w-12 shrink-0 -rotate-6 place-items-center rounded-full border-[3px] border-rosa-marca bg-white">
+            <img src="/mascota-perrito.webp" alt="" className="h-10 w-10 translate-y-px object-contain" draggable={false} />
+          </span>
           <span>Pochacca<span className="text-dorado">Shop</span></span>
         </p>
         <h2 className="mt-8 text-4xl font-extrabold leading-none">{conSesion ? "¡Qué gusto verte!" : "¡Bienvenido de nuevo!"}</h2>
@@ -364,8 +352,8 @@ function PanelMarca({ conSesion }) {
 
       {/* Mascota grande, anclada a la base del panel */}
       {imgOk ? (
-        <img src="/pochacco-login.webp" alt=""
-          className="pointer-events-none absolute bottom-0 left-0 z-10 w-[84%] max-w-[380px] translate-x-[6%] select-none object-contain object-bottom drop-shadow-[0_12px_18px_rgba(0,0,0,0.35)] lg:translate-x-[10%]"
+        <img src="/mascota-saludando.webp" alt=""
+          className="pointer-events-none absolute inset-x-0 bottom-5 z-10 mx-auto h-[46%] w-[88%] select-none object-contain object-bottom drop-shadow-[0_12px_18px_rgba(0,0,0,0.35)]"
           draggable={false} onError={() => setImgOk(false)} />
       ) : (
         <div className="absolute bottom-10 left-1/2 z-10 flex h-48 w-48 -translate-x-1/2 items-center justify-center rounded-3xl border-2 border-dashed border-white/25 text-white/40" aria-hidden="true">

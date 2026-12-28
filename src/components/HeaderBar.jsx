@@ -28,12 +28,12 @@ const SvgMascota = (
 );
 
 const SvgCuenta = (
-  <svg viewBox="0 0 48 48" className="h-full w-full" aria-hidden="true" fill="none" stroke="#fff" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+  <svg viewBox="0 0 48 48" className="h-full w-full" aria-hidden="true" fill="none" stroke="#0B1D3A" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
     <path d="M10 22c-4 0-5 6-1 9M38 22c4 0 5 6 1 9" stroke="#93C5FD" />
     <path d="M13 24c0-8 5-13 11-13s11 5 11 13-5 14-11 14-11-6-11-14Z" />
-    <circle cx="20" cy="26" r="1.2" fill="#fff" />
-    <circle cx="28" cy="26" r="1.2" fill="#fff" />
-    <ellipse cx="24" cy="29.5" rx="1.6" ry="1.1" fill="#fff" stroke="none" />
+    <circle cx="20" cy="26" r="1.2" fill="#0B1D3A" />
+    <circle cx="28" cy="26" r="1.2" fill="#0B1D3A" />
+    <ellipse cx="24" cy="29.5" rx="1.6" ry="1.1" fill="#0B1D3A" stroke="none" />
   </svg>
 );
 
@@ -108,7 +108,7 @@ export default function HeaderBar({ user, perfil, piezas = 0, busqueda, setBusqu
               className="relative flex min-w-0 shrink-0 items-center gap-2 rounded-2xl text-left focus:outline-none focus-visible:ring-4 focus-visible:ring-dorado sm:gap-3"
             >
               <span className="grid h-11 w-11 shrink-0 -rotate-6 place-items-center rounded-full border-[3px] border-rosa-marca bg-white max-[359px]:hidden sm:h-14 sm:w-14 lg:h-16 lg:w-16">
-                <ImgSegura src="/pochacco-header.png" alt="" className="h-9 w-9 sm:h-12 sm:w-12 lg:h-14 lg:w-14" fallback={SvgMascota} />
+                <ImgSegura src="/mascota-perrito.webp" alt="" className="h-9 w-9 translate-y-px sm:h-12 sm:w-12 lg:h-14 lg:w-14" fallback={SvgMascota} />
               </span>
               <span className="relative">
                 <span className="pocha-marca block text-[clamp(1.05rem,5vw,1.4rem)] font-extrabold leading-none tracking-tight text-white sm:text-[1.6rem] lg:text-[1.9rem]">
@@ -154,8 +154,8 @@ export default function HeaderBar({ user, perfil, piezas = 0, busqueda, setBusqu
                 aria-controls={user && menuCuenta ? "menu-cuenta" : undefined}
                 className={`${boton} group h-11 min-w-11 justify-center gap-2 bg-celeste px-1.5 shadow-[3px_3px_0_#EC4899] focus-visible:ring-dorado sm:h-12 sm:px-3 lg:min-w-[12.5rem]`}
               >
-                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-marino">
-                  <ImgSegura src="/icon-cuenta-kawaii.png" alt="" className="h-7 w-7" fallback={SvgCuenta} />
+                <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full border-2 border-marino bg-white">
+                  <ImgSegura src="/mascota-perrito.webp" alt="" className="h-6 w-6 translate-y-px" fallback={SvgCuenta} />
                 </span>
                 <span className="hidden min-w-0 flex-1 flex-col text-left leading-tight md:flex">
                   <span className="truncate text-sm font-extrabold">{titulo}</span>
