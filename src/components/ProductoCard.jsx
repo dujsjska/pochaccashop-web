@@ -63,10 +63,10 @@ export function ImagenTarjeta({ p, abrir, agotado }) {
       onPointerEnter={(e) => { if (e.pointerType === "mouse" && multi) setI(1); }}
       onPointerLeave={() => setI(0)}
       aria-label={`Ver detalle de ${p.nombre}`}
-      className="relative m-2 mb-0 block overflow-hidden rounded-[13px] focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60"
+      className="relative m-1 mb-0 block overflow-hidden rounded-[13px] focus:outline-none focus-visible:ring-4 focus-visible:ring-sky-300/60"
       style={{ background: COLOR_CATEGORIA[p.categoria] ?? "#FFF3C4" }}
     >
-      <div className={`relative aspect-[4/3] w-full transition duration-500 ${validas.length ? "group-hover:scale-105" : ""} ${validas.length && agotado ? "grayscale opacity-60" : ""}`}>
+      <div className={`relative aspect-square w-full transition duration-500 ${validas.length ? "group-hover:scale-105" : ""} ${validas.length && agotado ? "grayscale opacity-60" : ""}`}>
         {validas.length === 0 ? (
           <SinFoto nombre={p.nombre} agotado={agotado} />
         ) : (

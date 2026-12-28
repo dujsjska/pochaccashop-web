@@ -127,9 +127,9 @@ export default function PromocionesSection({ productos, activa, onElegir, onAbri
                   {/* Zona inferior: el collage y el botón van en filas separadas, nunca se encimen */}
                   <div className="mt-auto">
                     {fotos.length > 0 && (
-                      <div className="flex h-28 items-center justify-center px-2">
+                      <div className="flex items-center justify-center px-4">
                         {fotos.map((p, i) => (
-                          <MiniFoto key={p.id} p={p} className={`h-24 w-24 flex-none border-2 border-marino transition duration-300 group-hover:scale-105 ${i ? "-ml-3 rotate-6" : "-rotate-6"}`} />
+                          <MiniFoto key={p.id} p={p} className={`aspect-square min-w-0 border-2 border-marino transition duration-300 group-hover:scale-105 ${fotos.length === 1 ? "w-[85%] max-w-64 -rotate-3" : i ? "-ml-3 w-1/2 max-w-48 rotate-6" : "w-1/2 max-w-48 -rotate-6"}`} />
                         ))}
                       </div>
                     )}
